@@ -125,6 +125,21 @@ def sanitize_email(email: str) -> str:
     return email
 
 
+def sanitize_emirates_id(value: str) -> str:
+    """
+    UAE Emirates ID: 15 digits (often shown as 784-YYYY-…). Store digits only for consistency.
+    Returns empty string if invalid.
+    """
+    if not isinstance(value, str):
+        return ""
+    digits = re.sub(r"\D", "", value.strip())
+    if len(digits) != 15:
+        return ""
+    if not digits.startswith("784"):
+        return ""
+    return digits
+
+
 def sanitize_phone(value: str, max_length: int = 24) -> str:
     if not isinstance(value, str):
         return ""

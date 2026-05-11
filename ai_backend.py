@@ -169,7 +169,7 @@ WEBSITE_HELP = [
     (["forgot password", "reset password"],
      "Password self-reset is not enabled in this demo. Please contact your clinic administrator or support for help."),
     (["how do i sign up", "how to sign up", "how to register", "create an account", "new account", "how do i register"],
-     "Click **Sign Up**, enter your details, and you will be logged in automatically."),
+     "Open **register.html** (Sign Up): step 1 is email and password; step 2 asks for Emirates ID, name, phone, and optional date of birth. You will be redirected home logged in."),
     (["find a doctor", "search doctor", "how to find", "browse doctors", "look for doctor"],
      "Use the **Meet Our Specialists** section with search and filters, or ask me about symptoms for a specialty hint."),
     (["specialties", "specialty", "what specialties", "available specialties", "medical fields"],

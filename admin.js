@@ -145,9 +145,10 @@ async function loadOverviewData() {
           <td>${escapeHtml(a.specialty || "")}</td>
           <td>${formatAdminDate(a.slot_date)}</td>
           <td>${escapeHtml(a.slot_time || "")}</td>
+          <td><small>${a.fee_before_insurance_aed != null ? `${formatAED(a.patient_estimated_pay_aed)} · ${escapeHtml((a.insurance_name || "").slice(0, 22))}${(a.insurance_name || "").length > 22 ? "…" : ""}` : "—"}</small></td>
           <td><span class="status-pill ${a.status}">${capitalize(a.status)}</span></td>
         </tr>
-      `).join("") : '<tr><td colspan="7" style="text-align:center; color:var(--gray-400); padding:20px;">No appointments yet.</td></tr>';
+      `).join("") : '<tr><td colspan="8" style="text-align:center; color:var(--gray-400); padding:20px;">No appointments yet.</td></tr>';
     }
   } catch (err) {
     console.error("Overview load error:", err);
@@ -287,7 +288,7 @@ async function adminDeleteDoctor(doctorId, name) {
 async function loadAdminAppointments() {
   const tbody = document.getElementById("adminAppointmentsBody");
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="11" style="text-align:center; color:var(--gray-400); padding:20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="13" style="text-align:center; color:var(--gray-400); padding:20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading...</td></tr>';
 
   try {
     const res  = await fetch(`${ADMIN_API}/api/admin/appointments`, {
@@ -296,7 +297,7 @@ async function loadAdminAppointments() {
     adminAllAppointments = await res.json();
     renderAdminAppointments(adminAllAppointments);
   } catch {
-    tbody.innerHTML = '<tr><td colspan="11" style="text-align:center; color:var(--red); padding:20px;">Failed to load appointments.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="13" style="text-align:center; color:var(--red); padding:20px;">Failed to load appointments.</td></tr>';
   }
 }
 
@@ -322,6 +323,8 @@ function renderAdminAppointments(appts) {
       <td>${formatAdminDate(a.slot_date)}</td>
       <td>${escapeHtml(a.slot_time || "")}</td>
       <td><small title="${escapeHtml(a.booking_notes || "")}">${escapeHtml((a.booking_notes || "").slice(0, 40))}${(a.booking_notes || "").length > 40 ? "…" : ""}</small></td>
+      <td><small>${escapeHtml(a.insurance_name || "—")}</small></td>
+      <td><small>${a.fee_before_insurance_aed != null ? `${formatAED(a.fee_before_insurance_aed)} → <strong>${formatAED(a.patient_estimated_pay_aed)}</strong> patient` : "—"}</small></td>
       <td><span class="status-pill ${a.status}">${capitalize(a.status)}</span></td>
       <td>
         ${a.status === "confirmed" ? `
@@ -334,7 +337,7 @@ function renderAdminAppointments(appts) {
         ` : "—"}
       </td>
     </tr>
-  `).join("") : '<tr><td colspan="11" style="text-align:center; color:var(--gray-400); padding:20px;">No appointments found.</td></tr>';
+  `).join("") : '<tr><td colspan="13" style="text-align:center; color:var(--gray-400); padding:20px;">No appointments found.</td></tr>';
 }
 
 async function updateApptStatus(apptId, status) {

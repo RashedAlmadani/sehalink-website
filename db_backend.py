@@ -29,6 +29,7 @@ from security import (
     sanitize_int,
     sanitize_phone,
     sanitize_person_name,
+    sanitize_emirates_id,
     validate_password,
     validate_iso_date,
     revoke_jti,
@@ -156,6 +157,44 @@ def migrate_schema(c):
         )
     except sqlite3.OperationalError:
         pass
+
+    for col_sql in (
+        "ALTER TABLE users ADD COLUMN emirates_id TEXT DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN date_of_birth TEXT DEFAULT ''",
+        "ALTER TABLE appointments ADD COLUMN insurance_provider_id INTEGER",
+        "ALTER TABLE appointments ADD COLUMN fee_before_insurance_aed INTEGER",
+        "ALTER TABLE appointments ADD COLUMN patient_estimated_pay_aed INTEGER",
+        "ALTER TABLE appointments ADD COLUMN insurance_estimated_cover_aed INTEGER",
+    ):
+        try:
+            c.execute(col_sql)
+        except sqlite3.OperationalError:
+            pass
+
+    c.execute(
+        """
+        CREATE TABLE IF NOT EXISTS insurance_providers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            patient_copay_percent INTEGER NOT NULL DEFAULT 20,
+            sort_order INTEGER NOT NULL DEFAULT 0
+        )
+        """
+    )
+
+
+INSURANCE_PROVIDER_SEED = [
+    ("Daman — Thiqa / National Health Insurance (UAE)", 10, 1),
+    ("ADNIC — Abu Dhabi National Insurance Company", 15, 2),
+    ("AXA Gulf (Green Crescent)", 20, 3),
+    ("MetLife Alico — UAE health plans", 18, 4),
+    ("Sukoon Insurance (formerly Oman Insurance)", 22, 5),
+    ("NLG — National Life & General (UAE)", 20, 6),
+    ("Takaful Emarat", 12, 7),
+    ("Dubai Insurance Company (DIN)", 16, 8),
+    ("Union Insurance (UAE)", 25, 9),
+    ("Cigna Insurance Middle East", 15, 10),
+]
 
 
 def _parse_available_days(s: str) -> set[int]:
@@ -291,6 +330,13 @@ def init_db():
     migrate_schema(c)
     conn.commit()
 
+    if c.execute("SELECT COUNT(*) FROM insurance_providers").fetchone()[0] == 0:
+        c.executemany(
+            "INSERT INTO insurance_providers (name, patient_copay_percent, sort_order) VALUES (?,?,?)",
+            INSURANCE_PROVIDER_SEED,
+        )
+        conn.commit()
+
     # Seed specialties if empty
     if c.execute("SELECT COUNT(*) FROM specialties").fetchone()[0] == 0:
         specialties = [
@@ -329,7 +375,7 @@ def init_db():
         conn.commit()
         print("[SehaLink] SEHALINK_DUBAI_RESEED=1: cleared doctors, slots, and appointments.")
 
-    # Seed Dubai / UAE doctors if table is empty (46 doctors, AED fees, hospital affiliations)
+    # Seed Dubai / UAE doctors if table is empty (158+ doctors from dubai_doctors_data, AED fees, hospitals)
     if c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] == 0:
         for row in DUBAI_DOCTOR_ROWS:
             c.execute(
@@ -372,6 +418,16 @@ def serve_static(filename):
 
 # ── Auth Endpoints ─────────────────────────────────────────────────────────────
 
+@app.route("/api/insurance-providers", methods=["GET"])
+def list_insurance_providers():
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, name, patient_copay_percent FROM insurance_providers ORDER BY sort_order, name"
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+
 @app.route("/api/register", methods=["POST"])
 @limiter.limit("10 per hour")
 def register():
@@ -379,10 +435,24 @@ def register():
     full_name = sanitize_person_name(data.get("full_name", ""), 100)
     email     = sanitize_email(data.get("email", ""))
     password  = data.get("password", "") or ""
+    password2 = data.get("password_confirm", "") or ""
     phone     = sanitize_phone(data.get("phone", ""), 24)
+    emirates  = sanitize_emirates_id(data.get("emirates_id", ""))
+    dob_raw   = (data.get("date_of_birth") or "").strip()
+    dob       = validate_iso_date(dob_raw) if dob_raw else ""
 
     if not full_name or not email or not password:
         return jsonify({"error": "Full name, email, and password are required."}), 400
+    if not phone:
+        return jsonify({"error": "Mobile phone number is required."}), 400
+    if not emirates:
+        return jsonify(
+            {"error": "Valid UAE Emirates ID is required (15 digits, typically starting with 784)."}
+        ), 400
+    if password != password2:
+        return jsonify({"error": "Password and confirmation do not match."}), 400
+    if dob_raw and not dob:
+        return jsonify({"error": "Date of birth must be a valid date (YYYY-MM-DD) or left empty."}), 400
 
     valid, msg = validate_password(password)
     if not valid:
@@ -393,8 +463,9 @@ def register():
     conn = get_db()
     try:
         conn.execute(
-            "INSERT INTO users (full_name, email, password_hash, phone) VALUES (?,?,?,?)",
-            (full_name, email, pw_hash, phone)
+            """INSERT INTO users (full_name, email, password_hash, phone, emirates_id, date_of_birth)
+               VALUES (?,?,?,?,?,?)""",
+            (full_name, email, pw_hash, phone, emirates, dob or ""),
         )
         conn.commit()
         user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
@@ -585,10 +656,39 @@ def book_appointment():
     doctor_id = sanitize_int(data.get("doctor_id", 0), 1)
     slot_id = sanitize_int(data.get("slot_id", 0), 1)
     notes = sanitize_string(data.get("notes", ""), 500)
+    ins_id = sanitize_int(data.get("insurance_provider_id", 0), 1)
+
+    if ins_id < 1:
+        return jsonify(
+            {"error": "Please select your insurance provider to view estimated pricing, then confirm."}
+        ), 400
 
     conn = get_db()
     try:
         conn.execute("BEGIN IMMEDIATE")
+        prov = conn.execute(
+            "SELECT id, name, patient_copay_percent FROM insurance_providers WHERE id=?",
+            (ins_id,),
+        ).fetchone()
+        if not prov:
+            conn.rollback()
+            conn.close()
+            return jsonify({"error": "Invalid insurance provider."}), 400
+
+        doc_row = conn.execute(
+            "SELECT consultation_fee FROM doctors WHERE id=?",
+            (doctor_id,),
+        ).fetchone()
+        if not doc_row:
+            conn.rollback()
+            conn.close()
+            return jsonify({"error": "Doctor not found."}), 404
+
+        fee_before = max(0, int(doc_row["consultation_fee"]))
+        pct = max(0, min(100, int(prov["patient_copay_percent"])))
+        patient_pay = round(fee_before * pct / 100)
+        ins_cover = fee_before - patient_pay
+
         slot = conn.execute(
             "SELECT * FROM time_slots WHERE id=? AND doctor_id=?",
             (slot_id, doctor_id),
@@ -618,8 +718,14 @@ def book_appointment():
             return jsonify({"error": "This time slot was just taken. Please choose another."}), 409
 
         conn.execute(
-            "INSERT INTO appointments (user_id, doctor_id, slot_id, notes, status) VALUES (?,?,?,?, 'confirmed')",
-            (user_id, doctor_id, slot_id, notes),
+            """
+            INSERT INTO appointments (
+                user_id, doctor_id, slot_id, notes, status,
+                insurance_provider_id, fee_before_insurance_aed,
+                patient_estimated_pay_aed, insurance_estimated_cover_aed
+            ) VALUES (?,?,?,?, 'confirmed', ?, ?, ?, ?)
+            """,
+            (user_id, doctor_id, slot_id, notes, ins_id, fee_before, patient_pay, ins_cover),
         )
         conn.commit()
     except sqlite3.IntegrityError:
@@ -634,12 +740,15 @@ def book_appointment():
     appt = conn.execute(
         """
         SELECT a.id, a.status, a.created_at, a.notes,
+               a.fee_before_insurance_aed, a.patient_estimated_pay_aed, a.insurance_estimated_cover_aed,
+               ip.name AS insurance_name,
                d.full_name AS doctor_name, s.name AS specialty,
                t.slot_date, t.slot_time
         FROM appointments a
         JOIN doctors d ON a.doctor_id = d.id
         JOIN specialties s ON d.specialty_id = s.id
         JOIN time_slots t ON a.slot_id = t.id
+        LEFT JOIN insurance_providers ip ON ip.id = a.insurance_provider_id
         WHERE a.user_id=? AND a.slot_id=?
         ORDER BY a.id DESC LIMIT 1
         """,
@@ -661,6 +770,8 @@ def book_appointment():
                 f"patient_id={user_id} email={prow['email'] or ''} phone={prow['phone'] or ''} "
                 f"name={prow['full_name'] or ''} | appt_id={appt_dict.get('id')} "
                 f"doctor={appt_dict.get('doctor_name')} {appt_dict.get('slot_date')} {appt_dict.get('slot_time')} "
+                f"insurance={appt_dict.get('insurance_name') or ''} "
+                f"fee={appt_dict.get('fee_before_insurance_aed')} patient_pay={appt_dict.get('patient_estimated_pay_aed')} "
                 f"notes={(appt_dict.get('notes') or '')[:200]}",
             )
     except Exception:
@@ -676,12 +787,15 @@ def get_my_appointments():
     conn    = get_db()
     rows    = conn.execute("""
         SELECT a.id, a.status, a.created_at, a.notes,
+               a.fee_before_insurance_aed, a.patient_estimated_pay_aed, a.insurance_estimated_cover_aed,
+               ip.name AS insurance_name,
                d.full_name AS doctor_name, s.name AS specialty,
                t.slot_date, t.slot_time
         FROM appointments a
         JOIN doctors d ON a.doctor_id = d.id
         JOIN specialties s ON d.specialty_id = s.id
         JOIN time_slots t ON a.slot_id = t.id
+        LEFT JOIN insurance_providers ip ON ip.id = a.insurance_provider_id
         WHERE a.user_id=?
         ORDER BY t.slot_date DESC, t.slot_time DESC
     """, (user_id,)).fetchall()
@@ -750,12 +864,15 @@ def admin_get_appointments():
                u.full_name AS patient_name, u.email AS patient_email, u.phone AS patient_phone,
                d.full_name AS doctor_name, d.hospital AS doctor_hospital,
                s.name AS specialty,
-               t.slot_date, t.slot_time
+               t.slot_date, t.slot_time,
+               ip.name AS insurance_name,
+               a.fee_before_insurance_aed, a.patient_estimated_pay_aed, a.insurance_estimated_cover_aed
         FROM appointments a
         JOIN users u ON a.user_id = u.id
         JOIN doctors d ON a.doctor_id = d.id
         JOIN specialties s ON d.specialty_id = s.id
         JOIN time_slots t ON a.slot_id = t.id
+        LEFT JOIN insurance_providers ip ON ip.id = a.insurance_provider_id
         ORDER BY t.slot_date DESC, t.slot_time DESC
     """).fetchall()
     conn.close()

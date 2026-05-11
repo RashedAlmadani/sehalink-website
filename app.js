@@ -32,6 +32,8 @@ let currentDoctorId = null;
 let allSlotsForDoctor = [];
 let selectedDate = null;
 let adminAllAppointments = [];
+let currentBookingDoctorFee = null;
+let insuranceProvidersList = [];
 
 // ── Auth Helpers ───────────────────────────────────────────────────────────────
 
@@ -189,40 +191,6 @@ async function handleLogin(e) {
     error.classList.remove("hidden");
   } finally {
     btn.innerHTML = "<span>Log In</span>";
-    btn.disabled  = false;
-  }
-}
-
-async function handleRegister(e) {
-  e.preventDefault();
-  const btn   = document.getElementById("registerBtn");
-  const error = document.getElementById("registerError");
-  const name  = document.getElementById("regName").value.trim();
-  const email = document.getElementById("regEmail").value.trim().toLowerCase();
-  const phone = document.getElementById("regPhone").value.trim();
-  const pw    = document.getElementById("regPassword").value;
-
-  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Creating account...';
-  btn.disabled  = true;
-  error.classList.add("hidden");
-
-  try {
-    const res  = await fetch(`${API}/api/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ full_name: name, email, phone, password: pw })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Registration failed.");
-    setAuth(data.token, data.user);
-    closeModal("registerModal");
-    showToast(`Welcome to SehaLink, ${data.user.name.split(" ")[0]}!`);
-    document.getElementById("registerForm").reset();
-  } catch (err) {
-    error.textContent = err.message;
-    error.classList.remove("hidden");
-  } finally {
-    btn.innerHTML = "<span>Create Account</span>";
     btn.disabled  = false;
   }
 }
@@ -569,45 +537,57 @@ async function openDoctorModal(doctorId) {
   currentDoctorId = doctorId;
   selectedSlotId  = null;
   selectedDate    = null;
+  currentBookingDoctorFee = null;
+  insuranceProvidersList = [];
   openModal("doctorModal");
 
   const content = document.getElementById("doctorModalContent");
   content.innerHTML = '<div class="loading-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Loading doctor profile...</div>';
 
   try {
-    const [docRes, datesRes] = await Promise.all([
+    const [docRes, datesRes, insRes] = await Promise.all([
       fetch(`${API}/api/doctors/${doctorId}`),
-      fetch(`${API}/api/doctors/${doctorId}/availability-dates`)
+      fetch(`${API}/api/doctors/${doctorId}/availability-dates`),
+      fetch(`${API}/api/insurance-providers`)
     ]);
     const doc = await docRes.json();
     if (!docRes.ok) throw new Error();
     const availabilityDates = await datesRes.json();
+    const insJson = insRes.ok ? await insRes.json() : [];
+    insuranceProvidersList = Array.isArray(insJson) ? insJson : [];
+    currentBookingDoctorFee = doc.consultation_fee;
 
     const today = isoTodayLocal();
     const maxPick = isoPlusDaysLocal(120);
     let initialDate = availabilityDates.find(d => d >= today) || today;
 
+    const insOptions = insuranceProvidersList.length
+      ? insuranceProvidersList.map(p => `
+          <option value="${p.id}">${escapeHtml(p.name)} — demo: ${p.patient_copay_percent}% patient share</option>
+        `).join("")
+      : `<option value="" disabled>No insurers configured</option>`;
+
     content.innerHTML = `
       <div class="doctor-modal-header">
         <div class="doctor-modal-avatar"><i class="fa-solid fa-user-doctor"></i></div>
         <div>
-          <div class="doctor-modal-name">${doc.full_name}</div>
+          <div class="doctor-modal-name">${escapeHtml(doc.full_name)}</div>
           <div class="doctor-specialty" style="display:inline-flex; margin-bottom:8px;">
-            <i class="fa-solid ${doc.specialty_icon || "fa-stethoscope"}"></i> ${doc.specialty_name}
+            <i class="fa-solid ${doc.specialty_icon || "fa-stethoscope"}"></i> ${escapeHtml(doc.specialty_name || "")}
           </div>
           ${doc.hospital ? `<div class="doctor-modal-hospital"><i class="fa-solid fa-hospital"></i> ${escapeHtml(doc.hospital)}</div>` : ""}
           <div class="doctor-modal-meta">
-            <div class="doctor-modal-meta-item"><i class="fa-solid fa-star" style="color:#f59e0b;"></i> ${doc.rating.toFixed(1)} Rating</div>
+            <div class="doctor-modal-meta-item"><i class="fa-solid fa-star" style="color:#f59e0b;"></i> ${Number(doc.rating).toFixed(1)} Rating</div>
             <div class="doctor-modal-meta-item"><i class="fa-solid fa-briefcase"></i> ${doc.experience_years} Years Exp.</div>
             <div class="doctor-modal-meta-item"><i class="fa-solid fa-coins"></i> ${formatAED(doc.consultation_fee)} / visit</div>
-            <div class="doctor-modal-meta-item"><i class="fa-solid fa-calendar-days"></i> ${doc.available_days || "Mon–Thu"}</div>
+            <div class="doctor-modal-meta-item"><i class="fa-solid fa-calendar-days"></i> ${escapeHtml(doc.available_days || "Mon–Thu")}</div>
           </div>
         </div>
       </div>
-      <p class="doctor-modal-bio">${doc.bio || "Experienced specialist dedicated to providing quality patient care."}</p>
+      <p class="doctor-modal-bio">${escapeHtml(doc.bio || "Experienced specialist dedicated to providing quality patient care.")}</p>
       <div class="slots-section">
         <h3><i class="fa-solid fa-calendar-days" style="color:var(--primary);"></i> Book an appointment</h3>
-        <p class="booking-flow-hint">Choose a date, then an available time. Booked times appear grey and cannot be selected.</p>
+        <p class="booking-flow-hint">Choose a date and time, select your UAE insurer, review the estimated price, then confirm.</p>
         ${!Array.isArray(availabilityDates) || availabilityDates.length === 0 ? `
           <p style="color:var(--gray-400); font-size:0.88rem;">No upcoming schedule in the system for this doctor yet.</p>
         ` : `
@@ -622,12 +602,25 @@ async function openDoctorModal(doctorId) {
             <label>Notes for Doctor <span class="optional">(optional)</span></label>
             <textarea id="bookingNotes" placeholder="Describe your symptoms or reason for visit..."></textarea>
           </div>
-          <button class="btn-primary full-width" id="confirmBookingBtn" onclick="confirmBooking(${doctorId})" disabled>
-            <i class="fa-solid fa-calendar-check"></i> Confirm Booking
+          <div class="booking-insurance-block" id="bookingInsuranceBlock">
+            <div class="form-group" style="margin-bottom:10px;">
+              <label for="bookingInsuranceSelect">Insurance provider <span style="color:var(--red);">*</span></label>
+              <select id="bookingInsuranceSelect" class="booking-insurance-select">
+                <option value="">Select your insurer…</option>
+                ${insOptions}
+              </select>
+            </div>
+            <div id="bookingPriceBreakdown" class="booking-price-breakdown" aria-live="polite"></div>
+            <p class="booking-insurance-note">Demo estimate: “patient share” is the portion we assume you pay out of pocket for this visit; real claims depend on your plan.</p>
+          </div>
+          <button type="button" class="btn-primary full-width" id="confirmBookingBtn" onclick="confirmBooking(${doctorId})" disabled>
+            <i class="fa-solid fa-calendar-check"></i> Confirm booking
           </button>
         `}
       </div>
     `;
+
+    document.getElementById("bookingInsuranceSelect")?.addEventListener("change", updateBookingPricePanel);
 
     const picker = document.getElementById("bookingDatePicker");
     if (picker) {
@@ -635,12 +628,14 @@ async function openDoctorModal(doctorId) {
       picker.addEventListener("change", () => {
         selectedDate = picker.value;
         selectedSlotId = null;
-        const btn = document.getElementById("confirmBookingBtn");
-        if (btn) btn.disabled = true;
+        const ins = document.getElementById("bookingInsuranceSelect");
+        if (ins) ins.value = "";
+        updateBookingPricePanel();
         loadSlotsForBookingDate(doctorId, picker.value);
       });
       await loadSlotsForBookingDate(doctorId, picker.value);
     }
+    updateBookingPricePanel();
   } catch {
     content.innerHTML = '<p class="no-results">Could not load doctor profile.</p>';
   }
@@ -657,11 +652,14 @@ async function loadSlotsForBookingDate(doctorId, dateStr) {
     allSlotsForDoctor = slots;
     if (!slots.length) {
       grid.innerHTML = '<p style="color:var(--gray-400); font-size:0.88rem;">No time slots on this day. Try another date.</p>';
+      updateBookingPricePanel();
       return;
     }
     grid.innerHTML = renderSlotButtons(slots);
+    updateBookingPricePanel();
   } catch {
     grid.innerHTML = '<p class="no-results">Could not load time slots.</p>';
+    updateBookingPricePanel();
   }
 }
 
@@ -675,12 +673,46 @@ function renderSlotButtons(slots) {
   `).join("");
 }
 
+function updateBookingPricePanel() {
+  const sel = document.getElementById("bookingInsuranceSelect");
+  const panel = document.getElementById("bookingPriceBreakdown");
+  const btn = document.getElementById("confirmBookingBtn");
+  if (!sel || !panel) return;
+
+  const id = sel.value ? parseInt(sel.value, 10) : 0;
+  if (!selectedSlotId || !id || currentBookingDoctorFee == null) {
+    panel.innerHTML = "";
+    if (btn) btn.disabled = true;
+    return;
+  }
+
+  const prov = insuranceProvidersList.find(x => Number(x.id) === id);
+  if (!prov) {
+    if (btn) btn.disabled = true;
+    return;
+  }
+
+  const before = Math.max(0, Number(currentBookingDoctorFee));
+  const pct = Math.max(0, Math.min(100, Number(prov.patient_copay_percent)));
+  const patient = Math.round(before * pct / 100);
+  const cover = before - patient;
+
+  panel.innerHTML = `
+    <div class="booking-price-title"><i class="fa-solid fa-receipt"></i> Estimated consultation cost</div>
+    <div class="booking-price-rows">
+      <div class="booking-price-row"><span>Price before insurance</span><strong>${formatAED(before)}</strong></div>
+      <div class="booking-price-row booking-price-muted"><span>Est. paid by insurance</span><span>${formatAED(cover)}</span></div>
+      <div class="booking-price-row booking-price-highlight"><span>Your estimated share</span><strong>${formatAED(patient)}</strong></div>
+    </div>
+  `;
+  if (btn) btn.disabled = false;
+}
+
 function selectSlot(slotId, btn) {
   selectedSlotId = slotId;
   document.querySelectorAll(".slot-btn").forEach(b => b.classList.remove("selected"));
   btn.classList.add("selected");
-  const confirmBtn = document.getElementById("confirmBookingBtn");
-  if (confirmBtn) confirmBtn.disabled = false;
+  updateBookingPricePanel();
 }
 
 async function confirmBooking(doctorId) {
@@ -692,6 +724,14 @@ async function confirmBooking(doctorId) {
   }
   if (!selectedSlotId) {
     showToast("Please select a time slot.", true);
+    return;
+  }
+
+  const insVal = document.getElementById("bookingInsuranceSelect")?.value
+    ? parseInt(document.getElementById("bookingInsuranceSelect").value, 10)
+    : 0;
+  if (!insVal) {
+    showToast("Please select your insurance provider to see pricing, then confirm.", true);
     return;
   }
 
@@ -708,7 +748,12 @@ async function confirmBooking(doctorId) {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${getToken()}`
       },
-      body: JSON.stringify({ doctor_id: doctorId, slot_id: selectedSlotId, notes })
+      body: JSON.stringify({
+        doctor_id: doctorId,
+        slot_id: selectedSlotId,
+        notes,
+        insurance_provider_id: insVal
+      })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Booking failed.");
@@ -717,19 +762,29 @@ async function confirmBooking(doctorId) {
     showConfirmation(data.appointment);
   } catch (err) {
     showToast(err.message, true);
-    btn.innerHTML = '<i class="fa-solid fa-calendar-check"></i> Confirm Booking';
-    btn.disabled  = false;
+    btn.innerHTML = '<i class="fa-solid fa-calendar-check"></i> Confirm booking';
+    updateBookingPricePanel();
   }
 }
 
 function showConfirmation(appt) {
   const details = document.getElementById("confirmationDetails");
   if (details) {
+    const hasPrice = appt.fee_before_insurance_aed != null && appt.fee_before_insurance_aed !== "";
+    const priceHtml = hasPrice ? `
+      <div class="confirmation-price-block">
+        <div class="confirmation-row"><span>Insurance</span><span>${escapeHtml(appt.insurance_name || "—")}</span></div>
+        <div class="confirmation-row"><span>Price before insurance</span><span>${formatAED(appt.fee_before_insurance_aed)}</span></div>
+        <div class="confirmation-row"><span>Est. insurance pays</span><span>${formatAED(appt.insurance_estimated_cover_aed)}</span></div>
+        <div class="confirmation-row"><span>Your estimated share</span><span><strong>${formatAED(appt.patient_estimated_pay_aed)}</strong></span></div>
+      </div>
+    ` : "";
     details.innerHTML = `
-      <div class="confirmation-row"><span>Doctor</span><span>${appt.doctor_name}</span></div>
-      <div class="confirmation-row"><span>Specialty</span><span>${appt.specialty}</span></div>
+      <div class="confirmation-row"><span>Doctor</span><span>${escapeHtml(appt.doctor_name || "")}</span></div>
+      <div class="confirmation-row"><span>Specialty</span><span>${escapeHtml(appt.specialty || "")}</span></div>
       <div class="confirmation-row"><span>Date</span><span>${formatDate(appt.slot_date)}</span></div>
-      <div class="confirmation-row"><span>Time</span><span>${appt.slot_time}</span></div>
+      <div class="confirmation-row"><span>Time</span><span>${escapeHtml(String(appt.slot_time || ""))}</span></div>
+      ${priceHtml}
       <div class="confirmation-row"><span>Status</span><span style="color:var(--green); font-weight:700;">✓ Confirmed</span></div>
       <div class="confirmation-row"><span>Booking Ref</span><span>#SL-${String(appt.id).padStart(5,"0")}</span></div>
     `;
@@ -771,10 +826,16 @@ async function openMyAppointments() {
       <div class="appt-item">
         <div class="appt-item-icon"><i class="fa-solid fa-user-doctor"></i></div>
         <div class="appt-item-info">
-          <div class="appt-item-doctor">${a.doctor_name}</div>
+          <div class="appt-item-doctor">${escapeHtml(a.doctor_name || "")}</div>
           <div class="appt-item-detail">
-            ${a.specialty} · ${formatDate(a.slot_date)} at ${a.slot_time}
+            ${escapeHtml(a.specialty || "")} · ${formatDate(a.slot_date)} at ${escapeHtml(String(a.slot_time || ""))}
           </div>
+          ${a.fee_before_insurance_aed != null && a.fee_before_insurance_aed !== "" ? `
+            <div class="appt-item-pricing">
+              Before insurance ${formatAED(a.fee_before_insurance_aed)} · Your est. share <strong>${formatAED(a.patient_estimated_pay_aed)}</strong>
+              ${a.insurance_name ? `<span class="appt-ins-chip">${escapeHtml(a.insurance_name)}</span>` : ""}
+            </div>
+          ` : ""}
         </div>
         <span class="appt-badge ${a.status}">${capitalize(a.status)}</span>
         ${a.status === "confirmed" ? `
@@ -946,6 +1007,12 @@ function markdownToHtml(text) {
 
 document.addEventListener("DOMContentLoaded", () => {
   updateNavAuth();
+  const qs = new URLSearchParams(window.location.search);
+  if (qs.get("welcome") === "1") {
+    const u = getUser();
+    if (u?.name) showToast(`Welcome to SehaLink, ${u.name.split(" ")[0]}!`);
+    window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+  }
   if (document.getElementById("specialtiesGrid")) loadSpecialties();
   if (document.getElementById("doctorsGrid"))     loadDoctors();
 
