@@ -11,33 +11,34 @@ function toggleRpPw(id) {
 
 function registerPageNext() {
   const err = document.getElementById("registerPageError");
-  err.classList.add("hidden");
+  err?.classList.add("hidden");
   const pw = document.getElementById("rpPassword").value;
   const pw2 = document.getElementById("rpPassword2").value;
   const email = document.getElementById("rpEmail").value.trim().toLowerCase();
+  const showErr = msg => {
+    if (err) {
+      err.textContent = msg;
+      err.classList.remove("hidden");
+    }
+  };
   if (!email) {
-    err.textContent = "Please enter your email.";
-    err.classList.remove("hidden");
+    showErr("Please enter your email.");
     return;
   }
   if (pw.length < 8) {
-    err.textContent = "Password must be at least 8 characters.";
-    err.classList.remove("hidden");
+    showErr("Password must be at least 8 characters.");
     return;
   }
   if (!/[A-Z]/.test(pw)) {
-    err.textContent = "Password must contain at least one uppercase letter.";
-    err.classList.remove("hidden");
+    showErr("Password must contain at least one uppercase letter.");
     return;
   }
   if (!/\d/.test(pw)) {
-    err.textContent = "Password must contain at least one digit.";
-    err.classList.remove("hidden");
+    showErr("Password must contain at least one digit.");
     return;
   }
   if (pw !== pw2) {
-    err.textContent = "Password and confirmation do not match.";
-    err.classList.remove("hidden");
+    showErr("Password and confirmation do not match.");
     return;
   }
   document.getElementById("registerStep1").classList.add("hidden");
@@ -48,7 +49,7 @@ function registerPageNext() {
 }
 
 function registerPageBack() {
-  document.getElementById("registerPageError").classList.add("hidden");
+  document.getElementById("registerPageError")?.classList.add("hidden");
   document.getElementById("registerStep2").classList.add("hidden");
   document.getElementById("registerStep1").classList.remove("hidden");
   document.getElementById("regStepLabel2").classList.remove("active");
@@ -61,9 +62,17 @@ function normalizeEmiratesDigits(value) {
 
 document.getElementById("registerPageForm")?.addEventListener("submit", async e => {
   e.preventDefault();
+  const step1 = document.getElementById("registerStep1");
+  // Pressing Enter in step 1 (email/password) submits the <form> by default — treat that as "Continue", not final sign-up.
+  if (step1 && !step1.classList.contains("hidden")) {
+    registerPageNext();
+    return;
+  }
+
   const err = document.getElementById("registerPageError");
   const btn = document.getElementById("rpSubmitBtn");
-  err.classList.add("hidden");
+  if (!btn) return;
+  err?.classList.add("hidden");
 
   const email = document.getElementById("rpEmail").value.trim().toLowerCase();
   const password = document.getElementById("rpPassword").value;
@@ -74,18 +83,24 @@ document.getElementById("registerPageForm")?.addEventListener("submit", async e 
   const dob = document.getElementById("rpDob").value.trim();
 
   if (password !== password_confirm) {
-    err.textContent = "Password and confirmation do not match. Go back to step 1 to fix.";
-    err.classList.remove("hidden");
+    if (err) {
+      err.textContent = "Password and confirmation do not match. Go back to step 1 to fix.";
+      err.classList.remove("hidden");
+    }
     return;
   }
   if (eidDigits.length !== 15 || !eidDigits.startsWith("784")) {
-    err.textContent = "Emirates ID must be 15 digits starting with 784.";
-    err.classList.remove("hidden");
+    if (err) {
+      err.textContent = "Emirates ID must be 15 digits starting with 784.";
+      err.classList.remove("hidden");
+    }
     return;
   }
   if (!full_name || !phone) {
-    err.textContent = "Full name and mobile number are required.";
-    err.classList.remove("hidden");
+    if (err) {
+      err.textContent = "Full name and mobile number are required.";
+      err.classList.remove("hidden");
+    }
     return;
   }
 
@@ -106,14 +121,21 @@ document.getElementById("registerPageForm")?.addEventListener("submit", async e 
         date_of_birth: dob || undefined
       })
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Registration failed.");
+    let data = {};
+    try {
+      data = await res.json();
+    } catch {
+      data = {};
+    }
+    if (!res.ok) throw new Error(data.error || `Registration failed (${res.status}).`);
     localStorage.setItem("sehalink_token", data.token);
     localStorage.setItem("sehalink_user", JSON.stringify(data.user));
     window.location.href = "index.html?welcome=1";
   } catch (ex) {
-    err.textContent = ex.message || "Something went wrong.";
-    err.classList.remove("hidden");
+    if (err) {
+      err.textContent = ex.message || "Something went wrong.";
+      err.classList.remove("hidden");
+    }
   } finally {
     btn.disabled = false;
     btn.innerHTML = "<span>Create account</span>";

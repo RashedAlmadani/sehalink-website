@@ -17,6 +17,7 @@ const AI_API = window.location.origin;
 
 /** Consultation fees are stored as whole AED (UAE Dirhams). */
 function formatAED(amount) {
+  if (amount === null || amount === undefined || amount === "") return "AED —";
   const n = Number(amount);
   if (Number.isNaN(n)) return "AED —";
   return `AED ${n.toLocaleString("en-AE")}`;
@@ -245,6 +246,7 @@ function filterBySpecialty(id) {
 function populateSpecialtyFilter() {
   const sel = document.getElementById("specialtyFilter");
   if (!sel) return;
+  sel.innerHTML = '<option value="">All Specialties</option>';
   allSpecialties.forEach(s => {
     const opt = document.createElement("option");
     opt.value = s.id;
@@ -256,6 +258,7 @@ function populateSpecialtyFilter() {
 function populateAdminSpecialtySelect() {
   const sel = document.getElementById("newDoctorSpecialty");
   if (!sel) return;
+  sel.innerHTML = '<option value="">Select specialty...</option>';
   allSpecialties.forEach(s => {
     const opt = document.createElement("option");
     opt.value = s.id;
@@ -565,7 +568,7 @@ async function openDoctorModal(doctorId) {
       ? insuranceProvidersList.map(p => `
           <option value="${p.id}">${escapeHtml(p.name)} — demo: ${p.patient_copay_percent}% patient share</option>
         `).join("")
-      : `<option value="" disabled>No insurers configured</option>`;
+      : `<option value="" disabled>No insurers in database — restart the server after migrations</option>`;
 
     content.innerHTML = `
       <div class="doctor-modal-header">
@@ -709,6 +712,7 @@ function updateBookingPricePanel() {
 }
 
 function selectSlot(slotId, btn) {
+  if (!btn) return;
   selectedSlotId = slotId;
   document.querySelectorAll(".slot-btn").forEach(b => b.classList.remove("selected"));
   btn.classList.add("selected");
@@ -727,16 +731,16 @@ async function confirmBooking(doctorId) {
     return;
   }
 
-  const insVal = document.getElementById("bookingInsuranceSelect")?.value
-    ? parseInt(document.getElementById("bookingInsuranceSelect").value, 10)
-    : 0;
-  if (!insVal) {
+  const insRaw = document.getElementById("bookingInsuranceSelect")?.value;
+  const insVal = insRaw ? parseInt(insRaw, 10) : NaN;
+  if (!Number.isFinite(insVal) || insVal < 1) {
     showToast("Please select your insurance provider to see pricing, then confirm.", true);
     return;
   }
 
   const btn   = document.getElementById("confirmBookingBtn");
   const notes = document.getElementById("bookingNotes")?.value || "";
+  if (!btn) return;
 
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Booking...';
   btn.disabled  = true;
@@ -755,8 +759,13 @@ async function confirmBooking(doctorId) {
         insurance_provider_id: insVal
       })
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Booking failed.");
+    let data = {};
+    try {
+      data = await res.json();
+    } catch {
+      data = {};
+    }
+    if (!res.ok) throw new Error(data.error || `Booking failed (${res.status}).`);
 
     closeModal("doctorModal");
     showConfirmation(data.appointment);
