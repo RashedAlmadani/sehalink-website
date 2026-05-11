@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SehaLink — Book Your Doctor Online</title>
+  <meta name="description" content="SehaLink makes it easy to find doctors, browse specialties, and book appointments online. Your health, simplified." />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════════
+     NAVIGATION BAR
+══════════════════════════════════════════════════════════════ -->
+<nav class="navbar" id="navbar">
+  <div class="nav-container">
+    <!-- Logo -->
+    <a href="index.html" class="nav-logo">
+      <div class="logo-icon"><i class="fa-solid fa-heart-pulse"></i></div>
+      <span class="logo-text">Seha<span class="logo-accent">Link</span></span>
+    </a>
+
+    <!-- Search Bar -->
+    <div class="nav-search autocomplete-wrapper">
+      <i class="fa-solid fa-magnifying-glass search-icon"></i>
+      <input type="text" id="navSearchInput" placeholder="Search doctors, specialties..." autocomplete="off" />
+      <button class="search-btn" onclick="handleNavSearch()">Search</button>
+      <div class="autocomplete-dropdown" id="navSearchDropdown"></div>
+    </div>
+
+    <!-- Nav Actions -->
+    <div class="nav-actions">
+      <a href="#specialties" class="nav-link">Specialties</a>
+      <a href="#doctors" class="nav-link">Doctors</a>
+      <a href="#how-it-works" class="nav-link">How It Works</a>
+      <div id="authButtons">
+        <button class="btn-outline" onclick="openModal('loginModal')">Log In</button>
+        <button class="btn-primary" onclick="openModal('registerModal')">Sign Up</button>
+      </div>
+      <div id="userMenu" class="user-menu hidden">
+        <div class="user-avatar" onclick="toggleUserDropdown()">
+          <i class="fa-solid fa-user"></i>
+          <span id="userNameDisplay"></span>
+          <i class="fa-solid fa-chevron-down"></i>
+        </div>
+        <div class="user-dropdown" id="userDropdown">
+          <a href="#" onclick="openMyAppointments()"><i class="fa-solid fa-calendar-check"></i> My Appointments</a>
+          <a href="#" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Log Out</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Menu Toggle -->
+    <button class="mobile-menu-btn" onclick="toggleMobileMenu()">
+      <i class="fa-solid fa-bars"></i>
+    </button>
+  </div>
+
+  <!-- Mobile Menu -->
+  <div class="mobile-menu" id="mobileMenu">
+    <a href="#specialties" onclick="closeMobileMenu()">Specialties</a>
+    <a href="#doctors" onclick="closeMobileMenu()">Doctors</a>
+    <a href="#how-it-works" onclick="closeMobileMenu()">How It Works</a>
+    <div id="mobileMenuGuest" class="mobile-menu-auth">
+      <button class="btn-outline mobile-menu-btn-full" type="button" onclick="openModal('loginModal'); closeMobileMenu()">Log In</button>
+      <button class="btn-primary mobile-menu-btn-full" type="button" onclick="openModal('registerModal'); closeMobileMenu()">Sign Up</button>
+    </div>
+    <div id="mobileMenuUser" class="mobile-menu-auth hidden">
+      <button class="btn-outline mobile-menu-btn-full" type="button" onclick="openMyAppointments(); closeMobileMenu()">My Appointments</button>
+      <button class="btn-primary mobile-menu-btn-full" type="button" onclick="logout(); closeMobileMenu()">Log Out</button>
+    </div>
+  </div>
+</nav>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     HERO SECTION
+══════════════════════════════════════════════════════════════ -->
+<section class="hero" id="hero">
+  <div class="hero-bg-shapes">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+    <div class="shape shape-3"></div>
+  </div>
+  <div class="hero-container">
+    <div class="hero-content">
+      <div class="hero-badge">
+        <i class="fa-solid fa-shield-heart"></i>
+        Trusted Healthcare Platform
+      </div>
+      <h1 class="hero-title">
+        Find &amp; Book the<br />
+        <span class="gradient-text">Right Doctor</span><br />
+        in Minutes
+      </h1>
+      <p class="hero-subtitle">
+        SehaLink connects you with top-rated specialists across all medical fields.
+        Browse availability, read profiles, and confirm your appointment instantly.
+      </p>
+      <div class="hero-search-box">
+        <div class="hero-search-inner">
+          <div class="search-field autocomplete-wrapper">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="heroSearchInput" placeholder="Search by doctor name or specialty..." autocomplete="off" />
+            <div class="autocomplete-dropdown" id="heroSearchDropdown"></div>
+          </div>
+          <button class="hero-search-btn" onclick="handleHeroSearch()">
+            <i class="fa-solid fa-search"></i> Find Doctors
+          </button>
+        </div>
+      </div>
+      <div class="hero-stats">
+        <div class="stat-item">
+          <span class="stat-number">200+</span>
+          <span class="stat-label">Doctors</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <span class="stat-number">12</span>
+          <span class="stat-label">Specialties</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <span class="stat-number">50K+</span>
+          <span class="stat-label">Patients Served</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <span class="stat-number">4.8★</span>
+          <span class="stat-label">Average Rating</span>
+        </div>
+      </div>
+    </div>
+    <div class="hero-visual">
+      <div class="hero-card-main">
+        <div class="hero-card-header">
+          <div class="doctor-avatar-hero">
+            <i class="fa-solid fa-user-doctor"></i>
+          </div>
+          <div>
+            <div class="hero-card-name">Dr. Sarah Mitchell</div>
+            <div class="hero-card-spec">General Practitioner</div>
+          </div>
+          <div class="hero-card-rating"><i class="fa-solid fa-star"></i> 4.8</div>
+        </div>
+        <div class="hero-card-slots">
+          <div class="slot-label">Available Today</div>
+          <div class="slot-times">
+            <span class="slot-time active">09:00</span>
+            <span class="slot-time">10:30</span>
+            <span class="slot-time">14:00</span>
+            <span class="slot-time">15:30</span>
+          </div>
+        </div>
+        <button class="hero-book-btn" onclick="openModal('registerModal')">Book Appointment</button>
+      </div>
+      <div class="hero-card-float card-float-1">
+        <i class="fa-solid fa-calendar-check"></i>
+        <div>
+          <div class="float-title">Confirmed!</div>
+          <div class="float-sub">Appointment booked</div>
+        </div>
+      </div>
+      <div class="hero-card-float card-float-2">
+        <i class="fa-solid fa-shield-heart"></i>
+        <div>
+          <div class="float-title">Secure &amp; Private</div>
+          <div class="float-sub">Your data is protected</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     HOW IT WORKS SECTION
+══════════════════════════════════════════════════════════════ -->
+<section class="section how-it-works" id="how-it-works">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-badge">Simple Process</div>
+      <h2 class="section-title">Book in 3 Easy Steps</h2>
+      <p class="section-subtitle">Getting the care you need has never been easier.</p>
+    </div>
+    <div class="steps-grid">
+      <div class="step-card">
+        <div class="step-number">01</div>
+        <div class="step-icon"><i class="fa-solid fa-user-plus"></i></div>
+        <h3>Create Your Account</h3>
+        <p>Sign up in seconds with your name and email. Your data is encrypted and protected.</p>
+      </div>
+      <div class="step-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      <div class="step-card">
+        <div class="step-number">02</div>
+        <div class="step-icon"><i class="fa-solid fa-stethoscope"></i></div>
+        <h3>Choose Your Doctor</h3>
+        <p>Browse specialties, read doctor profiles, check ratings, and select the right fit for you.</p>
+      </div>
+      <div class="step-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      <div class="step-card">
+        <div class="step-number">03</div>
+        <div class="step-icon"><i class="fa-solid fa-calendar-check"></i></div>
+        <h3>Book &amp; Confirm</h3>
+        <p>Pick an available time slot, confirm your appointment, and receive instant on-screen confirmation.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     SPECIALTIES SECTION
+══════════════════════════════════════════════════════════════ -->
+<section class="section specialties-section" id="specialties">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-badge">Browse by Specialty</div>
+      <h2 class="section-title">Find the Right Specialist</h2>
+      <p class="section-subtitle">
+        Choose from 20 medical specialties and connect with experienced doctors
+        who are ready to help you.
+      </p>
+    </div>
+    <div class="specialties-grid" id="specialtiesGrid">
+      <!-- Populated by app.js -->
+      <div class="loading-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Loading specialties...</div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     DOCTORS SECTION
+══════════════════════════════════════════════════════════════ -->
+<section class="section doctors-section" id="doctors">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-badge">Our Doctors</div>
+      <h2 class="section-title">Meet Our Specialists</h2>
+      <p class="section-subtitle">
+        All doctors on SehaLink are verified, licensed professionals
+        with years of clinical experience.
+      </p>
+    </div>
+
+    <!-- Filters -->
+    <div class="doctors-filters">
+      <div class="filter-search autocomplete-wrapper">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" id="doctorSearchInput" placeholder="Search doctors or specialties..." oninput="filterDoctors()" autocomplete="off" />
+        <div class="autocomplete-dropdown" id="doctorSearchDropdown"></div>
+      </div>
+      <div class="filter-specialty">
+        <select id="specialtyFilter" onchange="filterDoctors()">
+          <option value="">All Specialties</option>
+        </select>
+      </div>
+      <div class="filter-sort">
+        <select id="sortFilter" onchange="filterDoctors()">
+          <option value="rating">Highest Rated</option>
+          <option value="experience">Most Experienced</option>
+          <option value="fee_asc">Lowest Fee</option>
+          <option value="fee_desc">Highest Fee</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Doctors Grid -->
+    <div class="doctors-grid" id="doctorsGrid">
+      <div class="loading-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Loading doctors...</div>
+    </div>
+
+    <div class="load-more-container">
+      <button class="btn-outline-blue" id="loadMoreBtn" onclick="loadMoreDoctors()" style="display:none;">
+        <i class="fa-solid fa-plus"></i> Load More Doctors
+      </button>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     WHY SEHALINK SECTION
+══════════════════════════════════════════════════════════════ -->
+<section class="section why-section">
+  <div class="container">
+    <div class="why-grid">
+      <div class="why-content">
+        <div class="section-badge">Why SehaLink?</div>
+        <h2 class="section-title">Healthcare Made Simple &amp; Accessible</h2>
+        <p class="why-desc">
+          SehaLink was built with one goal: to remove the friction between patients and quality healthcare.
+          No more long phone calls, no more waiting rooms for a simple booking.
+        </p>
+        <div class="why-features">
+          <div class="why-feature">
+            <div class="why-icon"><i class="fa-solid fa-bolt"></i></div>
+            <div>
+              <h4>Instant Booking</h4>
+              <p>Confirm appointments in real time with live slot availability.</p>
+            </div>
+          </div>
+          <div class="why-feature">
+            <div class="why-icon"><i class="fa-solid fa-lock"></i></div>
+            <div>
+              <h4>Secure &amp; Private</h4>
+              <p>Your health data is encrypted and never shared without consent.</p>
+            </div>
+          </div>
+          <div class="why-feature">
+            <div class="why-icon"><i class="fa-solid fa-robot"></i></div>
+            <div>
+              <h4>AI Health Assistant</h4>
+              <p>Not sure which specialist to see? Ask our AI and get instant guidance.</p>
+            </div>
+          </div>
+          <div class="why-feature">
+            <div class="why-icon"><i class="fa-solid fa-star"></i></div>
+            <div>
+              <h4>Verified Doctors</h4>
+              <p>Every doctor is licensed, verified, and reviewed by real patients.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="why-visual">
+        <div class="why-card">
+          <div class="why-card-header">
+            <i class="fa-solid fa-chart-line"></i>
+            <span>Your Health Dashboard</span>
+          </div>
+          <div class="why-stat-row">
+            <div class="why-stat"><span class="why-stat-num">3</span><span>Upcoming</span></div>
+            <div class="why-stat"><span class="why-stat-num">12</span><span>Past Visits</span></div>
+            <div class="why-stat"><span class="why-stat-num">5★</span><span>Avg Rating</span></div>
+          </div>
+          <div class="why-appt-list">
+            <div class="why-appt-item">
+              <div class="why-appt-dot confirmed"></div>
+              <div>
+                <div class="why-appt-name">Dr. James Thornton</div>
+                <div class="why-appt-info">Cardiology · Tomorrow 10:00</div>
+              </div>
+              <span class="appt-badge confirmed">Confirmed</span>
+            </div>
+            <div class="why-appt-item">
+              <div class="why-appt-dot pending"></div>
+              <div>
+                <div class="why-appt-name">Dr. Emily Clarke</div>
+                <div class="why-appt-info">Pediatrics · Thu 14:30</div>
+              </div>
+              <span class="appt-badge confirmed">Confirmed</span>
+            </div>
+            <div class="why-appt-item">
+              <div class="why-appt-dot completed"></div>
+              <div>
+                <div class="why-appt-name">Dr. Layla Hassan</div>
+                <div class="why-appt-info">Dermatology · Last week</div>
+              </div>
+              <span class="appt-badge completed">Completed</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     FOOTER
+══════════════════════════════════════════════════════════════ -->
+<footer class="footer">
+  <div class="footer-container">
+    <div class="footer-brand">
+      <div class="nav-logo" style="margin-bottom:12px;">
+        <div class="logo-icon"><i class="fa-solid fa-heart-pulse"></i></div>
+        <span class="logo-text">Seha<span class="logo-accent">Link</span></span>
+      </div>
+      <p>Connecting patients with the right doctors — quickly, securely, and effortlessly.</p>
+      <div class="footer-socials">
+        <a href="#"><i class="fa-brands fa-twitter"></i></a>
+        <a href="#"><i class="fa-brands fa-instagram"></i></a>
+        <a href="#"><i class="fa-brands fa-linkedin"></i></a>
+        <a href="#"><i class="fa-brands fa-facebook"></i></a>
+      </div>
+    </div>
+    <div class="footer-links">
+      <h4>Platform</h4>
+      <a href="#specialties">Specialties</a>
+      <a href="#doctors">Find a Doctor</a>
+      <a href="#how-it-works">How It Works</a>
+    </div>
+    <div class="footer-links">
+      <h4>Account</h4>
+      <a href="#" onclick="openModal('loginModal')">Log In</a>
+      <a href="#" onclick="openModal('registerModal')">Sign Up</a>
+      <a href="#" onclick="openMyAppointments()">My Appointments</a>
+    </div>
+    <div class="footer-links">
+      <h4>Support</h4>
+      <a href="#">Help Center</a>
+      <a href="#">Privacy Policy</a>
+      <a href="#">Terms of Service</a>
+      <a href="#">Contact Us</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <p>&copy; 2026 SehaLink. All rights reserved.</p>
+  </div>
+</footer>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     LOGIN MODAL
+══════════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="loginModal" onclick="closeModalOnOverlay(event, 'loginModal')">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('loginModal')"><i class="fa-solid fa-xmark"></i></button>
+    <div class="modal-logo">
+      <div class="logo-icon small"><i class="fa-solid fa-heart-pulse"></i></div>
+      <span class="logo-text">Seha<span class="logo-accent">Link</span></span>
+    </div>
+    <h2 class="modal-title">Welcome Back</h2>
+    <p class="modal-subtitle">Log in to manage your appointments</p>
+    <div id="loginError" class="form-error hidden"></div>
+    <form id="loginForm" onsubmit="handleLogin(event)">
+      <div class="form-group">
+        <label>Email Address</label>
+        <div class="input-icon-wrap">
+          <i class="fa-solid fa-envelope"></i>
+          <input type="email" id="loginEmail" placeholder="you@example.com" required />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <div class="input-icon-wrap">
+          <i class="fa-solid fa-lock"></i>
+          <input type="password" id="loginPassword" placeholder="Your password" required />
+          <button type="button" class="toggle-pw" onclick="togglePassword('loginPassword')">
+            <i class="fa-solid fa-eye"></i>
+          </button>
+        </div>
+      </div>
+      <button type="submit" class="btn-primary full-width" id="loginBtn">
+        <span>Log In</span>
+      </button>
+    </form>
+    <p class="modal-switch">
+      Don't have an account?
+      <a href="#" onclick="switchModal('loginModal','registerModal')">Sign up here</a>
+    </p>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     REGISTER MODAL
+══════════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="registerModal" onclick="closeModalOnOverlay(event, 'registerModal')">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('registerModal')"><i class="fa-solid fa-xmark"></i></button>
+    <div class="modal-logo">
+      <div class="logo-icon small"><i class="fa-solid fa-heart-pulse"></i></div>
+      <span class="logo-text">Seha<span class="logo-accent">Link</span></span>
+    </div>
+    <h2 class="modal-title">Create Account</h2>
+    <p class="modal-subtitle">Join SehaLink and take control of your health</p>
+    <div id="registerError" class="form-error hidden"></div>
+    <form id="registerForm" onsubmit="handleRegister(event)">
+      <div class="form-group">
+        <label>Full Name</label>
+        <div class="input-icon-wrap">
+          <i class="fa-solid fa-user"></i>
+          <input type="text" id="regName" placeholder="Your full name" required />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Email Address</label>
+        <div class="input-icon-wrap">
+          <i class="fa-solid fa-envelope"></i>
+          <input type="email" id="regEmail" placeholder="you@example.com" required />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Phone Number <span class="optional">(optional)</span></label>
+        <div class="input-icon-wrap">
+          <i class="fa-solid fa-phone"></i>
+          <input type="tel" id="regPhone" placeholder="+1 234 567 8900" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <div class="input-icon-wrap">
+          <i class="fa-solid fa-lock"></i>
+          <input type="password" id="regPassword" placeholder="Min 8 chars, 1 uppercase, 1 number" required />
+          <button type="button" class="toggle-pw" onclick="togglePassword('regPassword')">
+            <i class="fa-solid fa-eye"></i>
+          </button>
+        </div>
+      </div>
+      <button type="submit" class="btn-primary full-width" id="registerBtn">
+        <span>Create Account</span>
+      </button>
+    </form>
+    <p class="modal-switch">
+      Already have an account?
+      <a href="#" onclick="switchModal('registerModal','loginModal')">Log in here</a>
+    </p>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     DOCTOR PROFILE MODAL
+══════════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="doctorModal" onclick="closeModalOnOverlay(event, 'doctorModal')">
+  <div class="modal modal-wide">
+    <button class="modal-close" onclick="closeModal('doctorModal')"><i class="fa-solid fa-xmark"></i></button>
+    <div id="doctorModalContent"><!-- Populated by JS --></div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     MY APPOINTMENTS MODAL
+══════════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="appointmentsModal" onclick="closeModalOnOverlay(event, 'appointmentsModal')">
+  <div class="modal modal-wide">
+    <button class="modal-close" onclick="closeModal('appointmentsModal')"><i class="fa-solid fa-xmark"></i></button>
+    <h2 class="modal-title"><i class="fa-solid fa-calendar-check"></i> My Appointments</h2>
+    <div id="appointmentsContent"><!-- Populated by JS --></div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     BOOKING CONFIRMATION MODAL
+══════════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="confirmationModal" onclick="closeModalOnOverlay(event, 'confirmationModal')">
+  <div class="modal">
+    <div class="confirmation-icon"><i class="fa-solid fa-circle-check"></i></div>
+    <h2 class="modal-title">Appointment Confirmed!</h2>
+    <div id="confirmationDetails" class="confirmation-details"><!-- Populated by JS --></div>
+    <button class="btn-primary full-width" onclick="closeModal('confirmationModal'); openMyAppointments()">
+      View My Appointments
+    </button>
+    <button class="btn-outline full-width mt-8" onclick="closeModal('confirmationModal')">
+      Back to Home
+    </button>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     AI CHAT WIDGET
+══════════════════════════════════════════════════════════════ -->
+<div class="ai-widget" id="aiWidget">
+  <button class="ai-toggle-btn" id="aiToggleBtn" onclick="toggleAIChat()" title="AI Health Assistant">
+    <i class="fa-solid fa-robot"></i>
+    <span class="ai-badge">AI</span>
+  </button>
+  <div class="ai-chat-box" id="aiChatBox">
+    <div class="ai-chat-header">
+      <div class="ai-header-info">
+        <div class="ai-avatar"><i class="fa-solid fa-robot"></i></div>
+        <div>
+          <div class="ai-name">SehaLink AI</div>
+          <div class="ai-status"><span class="status-dot"></span> Online</div>
+        </div>
+      </div>
+      <button class="ai-close-btn" onclick="toggleAIChat()"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="ai-messages" id="aiMessages">
+      <div class="ai-msg bot">
+        <div class="ai-msg-avatar"><i class="fa-solid fa-robot"></i></div>
+        <div class="ai-msg-bubble">
+          Hello! I'm SehaLink's AI Health Assistant. 👋<br /><br />
+          Describe your symptoms and I'll recommend which specialist to see!
+        </div>
+      </div>
+    </div>
+    <div class="ai-input-area">
+      <input type="text" id="aiInput" placeholder="Describe your symptoms..." onkeydown="aiInputKeydown(event)" />
+      <button class="ai-send-btn" onclick="sendAIMessage()"><i class="fa-solid fa-paper-plane"></i></button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     TOAST NOTIFICATION
+══════════════════════════════════════════════════════════════ -->
+<div class="toast" id="toast">
+  <i class="fa-solid fa-circle-check toast-icon"></i>
+  <span id="toastMessage"></span>
+</div>
+
+
+<script src="app.js"></script>
+</body>
+</html>

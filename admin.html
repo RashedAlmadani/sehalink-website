@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SehaLink — Admin Panel</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════════
+     NAVBAR (Admin)
+══════════════════════════════════════════════════════════════ -->
+<nav class="navbar" id="navbar">
+  <div class="nav-container">
+    <a href="index.html" class="nav-logo">
+      <div class="logo-icon"><i class="fa-solid fa-heart-pulse"></i></div>
+      <span class="logo-text">Seha<span class="logo-accent">Link</span></span>
+    </a>
+    <div style="margin-left:12px; background:var(--blue-50); color:var(--primary); padding:4px 12px; border-radius:100px; font-size:0.78rem; font-weight:700; border:1px solid var(--blue-200);">
+      <i class="fa-solid fa-shield-halved"></i> Admin Panel
+    </div>
+    <div class="nav-actions" style="margin-left:auto;">
+      <a href="index.html" class="nav-link"><i class="fa-solid fa-arrow-left"></i> Back to Site</a>
+      <div class="user-avatar" onclick="toggleUserDropdown()">
+        <i class="fa-solid fa-user-shield"></i>
+        <span id="adminNameDisplay">Admin</span>
+        <i class="fa-solid fa-chevron-down"></i>
+      </div>
+      <div class="user-dropdown" id="userDropdown">
+        <a href="#" onclick="adminLogout()"><i class="fa-solid fa-right-from-bracket"></i> Log Out</a>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- ══════════════════════════════════════════════════════════════
+     ADMIN LOGIN GATE
+══════════════════════════════════════════════════════════════ -->
+<div id="adminLoginGate" style="min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--gray-50); padding-top:68px;">
+  <div class="modal" style="position:static; transform:none; max-width:420px; width:100%;">
+    <div class="modal-logo">
+      <div class="logo-icon"><i class="fa-solid fa-heart-pulse"></i></div>
+      <span class="logo-text">Seha<span class="logo-accent">Link</span></span>
+    </div>
+    <h2 class="modal-title"><i class="fa-solid fa-shield-halved" style="color:var(--primary);"></i> Admin Access</h2>
+    <p class="modal-subtitle">Sign in with your administrator credentials</p>
+    <div id="adminLoginError" class="form-error hidden"></div>
+    <form onsubmit="adminLogin(event)">
+      <div class="form-group">
+        <label>Email Address</label>
+        <div class="input-icon-wrap">
+          <i class="fa-solid fa-envelope"></i>
+          <input type="email" id="adminEmail" placeholder="admin@sehalink.com" required />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <div class="input-icon-wrap">
+          <i class="fa-solid fa-lock"></i>
+          <input type="password" id="adminPassword" placeholder="Admin password" required />
+          <button type="button" class="toggle-pw" onclick="togglePassword('adminPassword')">
+            <i class="fa-solid fa-eye"></i>
+          </button>
+        </div>
+      </div>
+      <button type="submit" class="btn-primary full-width" id="adminLoginBtn">
+        <i class="fa-solid fa-right-to-bracket"></i> Sign In to Admin Panel
+      </button>
+    </form>
+    <p style="text-align:center; font-size:0.8rem; color:var(--gray-400); margin-top:16px;">
+      Default credentials: admin@sehalink.com / Admin@SehaLink1
+    </p>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     ADMIN DASHBOARD (shown after login)
+══════════════════════════════════════════════════════════════ -->
+<div id="adminDashboard" class="hidden">
+  <div class="admin-layout">
+
+    <!-- Sidebar -->
+    <aside class="admin-sidebar">
+      <div class="admin-sidebar-logo">
+        <div class="nav-logo">
+          <div class="logo-icon small"><i class="fa-solid fa-heart-pulse"></i></div>
+          <span class="logo-text" style="color:white;">Seha<span class="logo-accent">Link</span></span>
+        </div>
+        <div style="font-size:0.75rem; color:var(--gray-500); margin-top:6px;">Administration Panel</div>
+      </div>
+      <nav>
+        <div class="admin-nav-item active" onclick="showAdminPage('overview')">
+          <i class="fa-solid fa-chart-pie"></i> Overview
+        </div>
+        <div class="admin-nav-item" onclick="showAdminPage('doctors')">
+          <i class="fa-solid fa-user-doctor"></i> Doctors
+        </div>
+        <div class="admin-nav-item" onclick="showAdminPage('appointments')">
+          <i class="fa-solid fa-calendar-check"></i> Appointments
+        </div>
+        <div class="admin-nav-item" onclick="showAdminPage('users')">
+          <i class="fa-solid fa-users"></i> Users
+        </div>
+        <div class="admin-nav-item" onclick="showAdminPage('add-doctor')">
+          <i class="fa-solid fa-user-plus"></i> Add Doctor
+        </div>
+        <div class="admin-nav-item" onclick="showAdminPage('slots')">
+          <i class="fa-solid fa-clock"></i> Time Slots
+        </div>
+        <div style="margin-top:auto; padding: 24px 24px 0;">
+          <div class="admin-nav-item" onclick="adminLogout()" style="color:#f87171;">
+            <i class="fa-solid fa-right-from-bracket"></i> Log Out
+          </div>
+        </div>
+      </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="admin-main">
+
+      <!-- ── Overview Page ── -->
+      <div class="admin-page active" id="page-overview">
+        <h1 class="admin-page-title">Dashboard Overview</h1>
+        <p class="admin-page-sub">Welcome back, <strong id="adminWelcomeName">Admin</strong>. Here's a summary of SehaLink activity.</p>
+
+        <div class="admin-stats-row" id="adminStatsRow">
+          <div class="admin-stat-card">
+            <div class="admin-stat-icon blue"><i class="fa-solid fa-users"></i></div>
+            <div><div class="admin-stat-num" id="statUsers">—</div><div class="admin-stat-label">Registered Users</div></div>
+          </div>
+          <div class="admin-stat-card">
+            <div class="admin-stat-icon green"><i class="fa-solid fa-user-doctor"></i></div>
+            <div><div class="admin-stat-num" id="statDoctors">—</div><div class="admin-stat-label">Active Doctors</div></div>
+          </div>
+          <div class="admin-stat-card">
+            <div class="admin-stat-icon orange"><i class="fa-solid fa-calendar-check"></i></div>
+            <div><div class="admin-stat-num" id="statAppointments">—</div><div class="admin-stat-label">Total Appointments</div></div>
+          </div>
+          <div class="admin-stat-card">
+            <div class="admin-stat-icon purple"><i class="fa-solid fa-stethoscope"></i></div>
+            <div><div class="admin-stat-num">12</div><div class="admin-stat-label">Specialties</div></div>
+          </div>
+        </div>
+
+        <!-- Recent Appointments -->
+        <div class="admin-card">
+          <div class="admin-card-header">
+            <h3><i class="fa-solid fa-clock" style="color:var(--primary);"></i> Recent Appointments</h3>
+            <button class="btn-outline" style="font-size:0.8rem; padding:6px 14px;" onclick="showAdminPage('appointments')">View All</button>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="admin-table" id="recentAppointmentsTable">
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Doctor</th>
+                  <th>Specialty</th>
+                  <th>Date</th>
+                  <th>Time</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="recentAppointmentsBody">
+                <tr><td colspan="6" style="text-align:center; color:var(--gray-400); padding:30px;">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Doctors Page ── -->
+      <div class="admin-page" id="page-doctors">
+        <h1 class="admin-page-title">Manage Doctors</h1>
+        <p class="admin-page-sub">View, manage, and remove doctors from the platform.</p>
+        <div class="admin-card">
+          <div class="admin-card-header">
+            <h3><i class="fa-solid fa-user-doctor" style="color:var(--primary);"></i> All Doctors</h3>
+            <button class="btn-primary" style="font-size:0.82rem; padding:8px 16px;" onclick="showAdminPage('add-doctor')">
+              <i class="fa-solid fa-plus"></i> Add Doctor
+            </button>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Specialty</th>
+                  <th>Experience</th>
+                  <th>Rating</th>
+                  <th>Fee (USD)</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminDoctorsBody">
+                <tr><td colspan="6" style="text-align:center; color:var(--gray-400); padding:30px;">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="editDoctorPanel" class="hidden" style="margin-top:20px; padding:20px; border:2px solid var(--blue-100); border-radius:12px; background:var(--gray-50);">
+            <h4 style="margin-bottom:12px;"><i class="fa-solid fa-pen-to-square" style="color:var(--primary);"></i> Edit doctor</h4>
+            <div id="editDoctorError" class="form-error hidden"></div>
+            <input type="hidden" id="editDoctorId" />
+            <div class="admin-form-grid">
+              <div class="admin-form-group full">
+                <label>Full name</label>
+                <input type="text" id="editDoctorName" />
+              </div>
+              <div class="admin-form-group">
+                <label>Specialty</label>
+                <select id="editDoctorSpecialty"></select>
+              </div>
+              <div class="admin-form-group">
+                <label>Experience (years)</label>
+                <input type="number" id="editDoctorExp" min="0" max="60" />
+              </div>
+              <div class="admin-form-group">
+                <label>Fee (USD)</label>
+                <input type="number" id="editDoctorFee" min="0" />
+              </div>
+              <div class="admin-form-group full">
+                <label>Available days (e.g. Mon,Tue,Wed)</label>
+                <input type="text" id="editDoctorDays" />
+              </div>
+              <div class="admin-form-group full">
+                <label>Bio</label>
+                <textarea id="editDoctorBio"></textarea>
+              </div>
+            </div>
+            <div style="display:flex; gap:10px; margin-top:12px;">
+              <button type="button" class="btn-primary" id="editDoctorSaveBtn" onclick="adminSaveDoctorEdit()"><i class="fa-solid fa-floppy-disk"></i> Save</button>
+              <button type="button" class="btn-outline" onclick="closeEditDoctorPanel()">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Appointments Page ── -->
+      <div class="admin-page" id="page-appointments">
+        <h1 class="admin-page-title">All Appointments</h1>
+        <p class="admin-page-sub">Monitor and manage all patient appointments.</p>
+        <div class="admin-card">
+          <div class="admin-card-header">
+            <h3><i class="fa-solid fa-calendar-check" style="color:var(--primary);"></i> Appointments</h3>
+            <div style="display:flex; gap:8px;">
+              <select id="apptStatusFilter" onchange="filterAdminAppointments()" style="border:2px solid var(--gray-200); border-radius:8px; padding:6px 12px; font-size:0.82rem; outline:none;">
+                <option value="">All Statuses</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Patient</th>
+                  <th>Doctor</th>
+                  <th>Specialty</th>
+                  <th>Date</th>
+                  <th>Time</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminAppointmentsBody">
+                <tr><td colspan="8" style="text-align:center; color:var(--gray-400); padding:30px;">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Users Page ── -->
+      <div class="admin-page" id="page-users">
+        <h1 class="admin-page-title">Registered Users</h1>
+        <p class="admin-page-sub">View all registered patients and administrators.</p>
+        <div class="admin-card">
+          <div class="admin-card-header">
+            <h3><i class="fa-solid fa-users" style="color:var(--primary);"></i> All Users</h3>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Full Name</th>
+                  <th>Email</th>
+                  <th>Phone</th>
+                  <th>Role</th>
+                  <th>Joined</th>
+                </tr>
+              </thead>
+              <tbody id="adminUsersBody">
+                <tr><td colspan="6" style="text-align:center; color:var(--gray-400); padding:30px;">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Time Slots Page ── -->
+      <div class="admin-page" id="page-slots">
+        <h1 class="admin-page-title">Doctor time slots</h1>
+        <p class="admin-page-sub">View slots for a day, add new times, or remove empty slots. Slots with active bookings cannot be deleted here.</p>
+        <div class="admin-card" style="max-width:900px;">
+          <div class="admin-card-header">
+            <h3><i class="fa-solid fa-clock" style="color:var(--primary);"></i> Schedule</h3>
+          </div>
+          <div style="padding:24px;">
+            <div class="admin-form-grid" style="margin-bottom:20px;">
+              <div class="admin-form-group">
+                <label>Doctor</label>
+                <select id="slotDoctorSelect" onchange="loadAdminSlotsForDoctor()"></select>
+              </div>
+              <div class="admin-form-group">
+                <label>Date</label>
+                <input type="date" id="slotDateInput" onchange="loadAdminSlotsForDoctor()" />
+              </div>
+            </div>
+            <div id="slotAdminError" class="form-error hidden"></div>
+            <div style="overflow-x:auto; margin-bottom:24px;">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Status</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="adminSlotsBody">
+                  <tr><td colspan="3" style="text-align:center; color:var(--gray-400); padding:20px;">Pick a doctor and date.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <h4 style="margin-bottom:12px; font-size:0.95rem;">Add slot</h4>
+            <form class="admin-form-grid" onsubmit="adminAddSlot(event)" style="align-items:flex-end;">
+              <div class="admin-form-group">
+                <label>Time (24h)</label>
+                <input type="text" id="newSlotTime" placeholder="09:30" pattern="[0-2][0-9]:[0-5][0-9]" required />
+              </div>
+              <button type="submit" class="btn-primary" id="adminAddSlotBtn"><i class="fa-solid fa-plus"></i> Add</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Add Doctor Page ── -->
+      <div class="admin-page" id="page-add-doctor">
+        <h1 class="admin-page-title">Add New Doctor</h1>
+        <p class="admin-page-sub">Fill in the details below to add a new doctor to the platform.</p>
+        <div class="admin-card" style="max-width:700px;">
+          <div class="admin-card-header">
+            <h3><i class="fa-solid fa-user-plus" style="color:var(--primary);"></i> Doctor Information</h3>
+          </div>
+          <div style="padding:24px;">
+            <div id="addDoctorError" class="form-error hidden"></div>
+            <div id="addDoctorSuccess" class="hidden" style="background:#d1fae5; color:#065f46; border-radius:8px; padding:10px 14px; font-size:0.85rem; margin-bottom:16px; border:1px solid #a7f3d0;"></div>
+            <form onsubmit="adminAddDoctor(event)">
+              <div class="admin-form-grid">
+                <div class="admin-form-group">
+                  <label>Full Name *</label>
+                  <input type="text" id="newDoctorName" placeholder="Dr. First Last" required />
+                </div>
+                <div class="admin-form-group">
+                  <label>Specialty *</label>
+                  <select id="newDoctorSpecialty" required>
+                    <option value="">Select specialty...</option>
+                  </select>
+                </div>
+                <div class="admin-form-group">
+                  <label>Years of Experience</label>
+                  <input type="number" id="newDoctorExp" placeholder="e.g. 10" min="0" max="60" value="5" />
+                </div>
+                <div class="admin-form-group">
+                  <label>Consultation Fee (USD)</label>
+                  <input type="number" id="newDoctorFee" placeholder="e.g. 75" min="0" value="60" />
+                </div>
+                <div class="admin-form-group">
+                  <label>Available Days</label>
+                  <input type="text" id="newDoctorDays" placeholder="Mon,Tue,Wed,Thu" value="Mon,Tue,Wed,Thu" />
+                </div>
+                <div class="admin-form-group full">
+                  <label>Biography</label>
+                  <textarea id="newDoctorBio" placeholder="Brief professional biography..."></textarea>
+                </div>
+              </div>
+              <button type="submit" class="btn-primary" id="addDoctorBtn">
+                <i class="fa-solid fa-plus"></i> Add Doctor
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">
+  <i class="fa-solid fa-circle-check toast-icon"></i>
+  <span id="toastMessage"></span>
+</div>
+
+<script src="app.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
