@@ -99,12 +99,36 @@ def sanitize_string(value: str, max_length: int = 255) -> str:
     return value[:max_length]
 
 
+def sanitize_person_name(value: str, max_length: int = 100) -> str:
+    """Safe display name for DB: trim and strip angle brackets; do not HTML-escape (avoids broken names)."""
+    if not isinstance(value, str):
+        return ""
+    name = " ".join(value.strip().split())
+    name = re.sub(r"[<>\"]+", "", name)
+    return name[:max_length]
+
+
 def sanitize_email(email: str) -> str:
-    email = sanitize_string(email, 254)
-    pattern = r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$"
+    """
+    Normalize login/register email. Must NOT use html.escape — that can change the address
+    and break lookups (e.g. quotes, entities).
+    """
+    if not isinstance(email, str):
+        return ""
+    email = email.strip().lower()
+    if len(email) > 254:
+        email = email[:254]
+    # Local part: letters, digits, common symbols (+ for Gmail aliases). Hyphen only inside class safely:
+    pattern = r"^[-a-z0-9_.+]+@[-a-z0-9.]+\.[a-z]{2,}$"
     if not re.match(pattern, email):
         return ""
-    return email.lower()
+    return email
+
+
+def sanitize_phone(value: str, max_length: int = 24) -> str:
+    if not isinstance(value, str):
+        return ""
+    return re.sub(r"[^\d+()\-\s]", "", value.strip())[:max_length]
 
 
 def sanitize_int(value, min_val=0, max_val=999999) -> int:

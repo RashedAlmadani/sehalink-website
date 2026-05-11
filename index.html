@@ -27,7 +27,7 @@
     <!-- Search Bar -->
     <div class="nav-search autocomplete-wrapper">
       <i class="fa-solid fa-magnifying-glass search-icon"></i>
-      <input type="text" id="navSearchInput" placeholder="Search doctors, specialties..." autocomplete="off" />
+      <input type="text" id="navSearchInput" placeholder="Search doctors, hospitals, specialties..." autocomplete="off" />
       <button class="search-btn" onclick="handleNavSearch()">Search</button>
       <div class="autocomplete-dropdown" id="navSearchDropdown"></div>
     </div>
@@ -98,14 +98,14 @@
         in Minutes
       </h1>
       <p class="hero-subtitle">
-        SehaLink connects you with top-rated specialists across all medical fields.
-        Browse availability, read profiles, and confirm your appointment instantly.
+        SehaLink connects patients in the <strong>UAE</strong> with verified specialists across major <strong>Dubai</strong> hospitals.
+        Browse availability in <strong>AED</strong>, read profiles, and confirm your appointment online.
       </p>
       <div class="hero-search-box">
         <div class="hero-search-inner">
           <div class="search-field autocomplete-wrapper">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="heroSearchInput" placeholder="Search by doctor name or specialty..." autocomplete="off" />
+            <input type="text" id="heroSearchInput" placeholder="Doctor, hospital, or specialty…" autocomplete="off" />
             <div class="autocomplete-dropdown" id="heroSearchDropdown"></div>
           </div>
           <button class="hero-search-btn" onclick="handleHeroSearch()">
@@ -115,12 +115,12 @@
       </div>
       <div class="hero-stats">
         <div class="stat-item">
-          <span class="stat-number">200+</span>
-          <span class="stat-label">Doctors</span>
+          <span class="stat-number">40+</span>
+          <span class="stat-label">Dubai doctors</span>
         </div>
         <div class="stat-divider"></div>
         <div class="stat-item">
-          <span class="stat-number">12</span>
+          <span class="stat-number">20</span>
           <span class="stat-label">Specialties</span>
         </div>
         <div class="stat-divider"></div>
@@ -142,8 +142,8 @@
             <i class="fa-solid fa-user-doctor"></i>
           </div>
           <div>
-            <div class="hero-card-name">Dr. Sarah Mitchell</div>
-            <div class="hero-card-spec">General Practitioner</div>
+            <div class="hero-card-name">Dr. Ahmed Al Mansouri</div>
+            <div class="hero-card-spec">GP · Mediclinic City Hospital</div>
           </div>
           <div class="hero-card-rating"><i class="fa-solid fa-star"></i> 4.8</div>
         </div>
@@ -223,7 +223,7 @@
       <h2 class="section-title">Find the Right Specialist</h2>
       <p class="section-subtitle">
         Choose from 20 medical specialties and connect with experienced doctors
-        who are ready to help you.
+        practising across leading Dubai hospitals — fees shown in UAE Dirhams (AED).
       </p>
     </div>
     <div class="specialties-grid" id="specialtiesGrid">
@@ -252,7 +252,7 @@
     <div class="doctors-filters">
       <div class="filter-search autocomplete-wrapper">
         <i class="fa-solid fa-magnifying-glass"></i>
-        <input type="text" id="doctorSearchInput" placeholder="Search doctors or specialties..." oninput="filterDoctors()" autocomplete="off" />
+        <input type="text" id="doctorSearchInput" placeholder="Search doctors, hospitals, or specialties…" oninput="filterDoctors()" autocomplete="off" />
         <div class="autocomplete-dropdown" id="doctorSearchDropdown"></div>
       </div>
       <div class="filter-specialty">
@@ -264,8 +264,8 @@
         <select id="sortFilter" onchange="filterDoctors()">
           <option value="rating">Highest Rated</option>
           <option value="experience">Most Experienced</option>
-          <option value="fee_asc">Lowest Fee</option>
-          <option value="fee_desc">Highest Fee</option>
+          <option value="fee_asc">Lowest fee (AED)</option>
+          <option value="fee_desc">Highest fee (AED)</option>
         </select>
       </div>
     </div>

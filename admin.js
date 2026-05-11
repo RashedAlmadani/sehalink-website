@@ -106,6 +106,7 @@ function showAdminPage(page) {
   if (page === "users")       loadAdminUsers();
   if (page === "add-doctor")  loadSpecialtiesForAdmin();
   if (page === "slots")       prepareSlotsAdminPage();
+  if (page === "activity")    loadAdminActivity();
 }
 
 function loadAdminDashboard() {
@@ -138,14 +139,15 @@ async function loadOverviewData() {
       const recent = appts.slice(0, 5);
       tbody.innerHTML = recent.length ? recent.map(a => `
         <tr>
-          <td>${a.patient_name}</td>
-          <td>${a.doctor_name}</td>
-          <td>${a.specialty}</td>
+          <td><strong>${escapeHtml(a.patient_name || "")}</strong><br/><small style="color:var(--gray-400);">#${a.patient_id || "—"}</small></td>
+          <td><small>${escapeHtml(a.patient_email || "—")}</small><br/><small>${escapeHtml(a.patient_phone || "—")}</small></td>
+          <td>${escapeHtml(a.doctor_name || "")}</td>
+          <td>${escapeHtml(a.specialty || "")}</td>
           <td>${formatAdminDate(a.slot_date)}</td>
-          <td>${a.slot_time}</td>
+          <td>${escapeHtml(a.slot_time || "")}</td>
           <td><span class="status-pill ${a.status}">${capitalize(a.status)}</span></td>
         </tr>
-      `).join("") : '<tr><td colspan="6" style="text-align:center; color:var(--gray-400); padding:20px;">No appointments yet.</td></tr>';
+      `).join("") : '<tr><td colspan="7" style="text-align:center; color:var(--gray-400); padding:20px;">No appointments yet.</td></tr>';
     }
   } catch (err) {
     console.error("Overview load error:", err);
@@ -157,7 +159,7 @@ async function loadOverviewData() {
 async function loadAdminDoctors() {
   const tbody = document.getElementById("adminDoctorsBody");
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--gray-400); padding:20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--gray-400); padding:20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading...</td></tr>';
 
   try {
     const res     = await fetch(`${ADMIN_API}/api/doctors`);
@@ -166,10 +168,11 @@ async function loadAdminDoctors() {
     tbody.innerHTML = doctors.length ? doctors.map(d => `
       <tr>
         <td><strong>${d.full_name}</strong></td>
+        <td><small style="color:var(--gray-500);">${escapeHtml(d.hospital || "—")}</small></td>
         <td>${d.specialty_name}</td>
         <td>${d.experience_years} yrs</td>
         <td><i class="fa-solid fa-star" style="color:#f59e0b;"></i> ${d.rating.toFixed(1)}</td>
-        <td>$${d.consultation_fee}</td>
+        <td>${typeof formatAED === "function" ? formatAED(d.consultation_fee) : `AED ${d.consultation_fee}`}</td>
         <td>
           <button type="button" class="admin-action-btn" style="margin-right:6px;" onclick="openEditDoctorPanel(${d.id})">
             <i class="fa-solid fa-pen"></i> Edit
@@ -179,9 +182,9 @@ async function loadAdminDoctors() {
           </button>
         </td>
       </tr>
-    `).join("") : '<tr><td colspan="6" style="text-align:center; color:var(--gray-400); padding:20px;">No doctors found.</td></tr>';
+    `).join("") : '<tr><td colspan="7" style="text-align:center; color:var(--gray-400); padding:20px;">No doctors found.</td></tr>';
   } catch {
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--red); padding:20px;">Failed to load doctors.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--red); padding:20px;">Failed to load doctors.</td></tr>';
   }
 }
 
@@ -211,7 +214,9 @@ async function openEditDoctorPanel(doctorId) {
     document.getElementById("editDoctorId").value = d.id;
     document.getElementById("editDoctorName").value = d.full_name || "";
     document.getElementById("editDoctorExp").value = d.experience_years ?? 5;
-    document.getElementById("editDoctorFee").value = d.consultation_fee ?? 50;
+    document.getElementById("editDoctorFee").value = d.consultation_fee ?? 250;
+    const hIn = document.getElementById("editDoctorHospital");
+    if (hIn) hIn.value = d.hospital || "";
     document.getElementById("editDoctorDays").value = d.available_days || "Mon,Tue,Wed,Thu";
     document.getElementById("editDoctorBio").value = d.bio || "";
     panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -244,7 +249,8 @@ async function adminSaveDoctorEdit() {
         bio: document.getElementById("editDoctorBio").value,
         experience_years: parseInt(document.getElementById("editDoctorExp").value, 10),
         consultation_fee: parseInt(document.getElementById("editDoctorFee").value, 10),
-        available_days: document.getElementById("editDoctorDays").value
+        available_days: document.getElementById("editDoctorDays").value,
+        hospital: document.getElementById("editDoctorHospital")?.value || ""
       })
     });
     const data = await res.json();
@@ -281,7 +287,7 @@ async function adminDeleteDoctor(doctorId, name) {
 async function loadAdminAppointments() {
   const tbody = document.getElementById("adminAppointmentsBody");
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--gray-400); padding:20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="11" style="text-align:center; color:var(--gray-400); padding:20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading...</td></tr>';
 
   try {
     const res  = await fetch(`${ADMIN_API}/api/admin/appointments`, {
@@ -290,7 +296,7 @@ async function loadAdminAppointments() {
     adminAllAppointments = await res.json();
     renderAdminAppointments(adminAllAppointments);
   } catch {
-    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--red); padding:20px;">Failed to load appointments.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" style="text-align:center; color:var(--red); padding:20px;">Failed to load appointments.</td></tr>';
   }
 }
 
@@ -308,11 +314,14 @@ function renderAdminAppointments(appts) {
   tbody.innerHTML = appts.length ? appts.map(a => `
     <tr>
       <td>#${a.id}</td>
-      <td>${a.patient_name}<br/><small style="color:var(--gray-400);">${a.patient_email}</small></td>
-      <td>${a.doctor_name}</td>
-      <td>${a.specialty}</td>
+      <td><strong>${escapeHtml(a.patient_name || "")}</strong><br/><small style="color:var(--gray-400);">user #${a.patient_id || "—"}</small></td>
+      <td><small>${escapeHtml(a.patient_email || "—")}</small><br/><small>${escapeHtml(a.patient_phone || "—")}</small></td>
+      <td>${escapeHtml(a.doctor_name || "")}</td>
+      <td><small style="color:var(--gray-500);">${escapeHtml(a.doctor_hospital || "—")}</small></td>
+      <td>${escapeHtml(a.specialty || "")}</td>
       <td>${formatAdminDate(a.slot_date)}</td>
-      <td>${a.slot_time}</td>
+      <td>${escapeHtml(a.slot_time || "")}</td>
+      <td><small title="${escapeHtml(a.booking_notes || "")}">${escapeHtml((a.booking_notes || "").slice(0, 40))}${(a.booking_notes || "").length > 40 ? "…" : ""}</small></td>
       <td><span class="status-pill ${a.status}">${capitalize(a.status)}</span></td>
       <td>
         ${a.status === "confirmed" ? `
@@ -325,7 +334,7 @@ function renderAdminAppointments(appts) {
         ` : "—"}
       </td>
     </tr>
-  `).join("") : '<tr><td colspan="8" style="text-align:center; color:var(--gray-400); padding:20px;">No appointments found.</td></tr>';
+  `).join("") : '<tr><td colspan="11" style="text-align:center; color:var(--gray-400); padding:20px;">No appointments found.</td></tr>';
 }
 
 async function updateApptStatus(apptId, status) {
@@ -431,10 +440,10 @@ async function loadAdminSlotsForDoctor() {
   const doctorId = sel.value;
   const dateStr = dateIn.value;
   if (!doctorId || !dateStr) {
-    tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--gray-400); padding:20px;">Pick a doctor and date.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--gray-400); padding:20px;">Pick a doctor and date.</td></tr>';
     return;
   }
-  tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--gray-400); padding:20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading…</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--gray-400); padding:20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading…</td></tr>';
   try {
     const res = await fetch(
       `${ADMIN_API}/api/admin/doctors/${doctorId}/slots?date=${encodeURIComponent(dateStr)}`,
@@ -443,18 +452,28 @@ async function loadAdminSlotsForDoctor() {
     const rows = await res.json();
     if (!res.ok) throw new Error(rows.error || "Failed to load slots.");
     tbody.innerHTML = rows.length
-      ? rows.map(r => `
+      ? rows.map(r => {
+        const booked = !!r.appointment_id;
+        const notes = r.booking_notes ? String(r.booking_notes) : "";
+        const notesHtml = notes
+          ? `<br/><small title="${escapeHtml(notes)}">Notes: ${escapeHtml(notes.slice(0, 48))}${notes.length > 48 ? "…" : ""}</small>`
+          : "";
+        const patientCell = booked
+          ? `<div><strong>${escapeHtml(r.patient_name || "—")}</strong></div><small style="color:var(--gray-500);">ID #${r.patient_id || "—"}</small><br/><small>${escapeHtml(r.patient_email || "")}</small><br/><small>${escapeHtml(r.patient_phone || "—")}</small>${notesHtml}`
+          : "—";
+        return `
         <tr>
           <td><strong>${escapeHtml(r.slot_time)}</strong></td>
-          <td>${r.appointment_id ? '<span class="status-pill confirmed">Booked</span>' : (r.is_booked ? '<span class="status-pill pending">Held</span>' : '<span class="status-pill" style="background:#ecfdf5;color:#065f46;">Free</span>')}</td>
+          <td>${booked ? '<span class="status-pill confirmed">Booked</span>' : (r.is_booked ? '<span class="status-pill pending">Held</span>' : '<span class="status-pill" style="background:#ecfdf5;color:#065f46;">Free</span>')}</td>
+          <td style="max-width:220px;">${patientCell}</td>
           <td>
-            ${!r.appointment_id ? `<button type="button" class="admin-action-btn danger" onclick="adminDeleteSlot(${r.id})"><i class="fa-solid fa-trash"></i></button>` : "—"}
+            ${!booked ? `<button type="button" class="admin-action-btn danger" onclick="adminDeleteSlot(${r.id})"><i class="fa-solid fa-trash"></i></button>` : "—"}
           </td>
-        </tr>
-      `).join("")
-      : '<tr><td colspan="3" style="text-align:center; color:var(--gray-400); padding:20px;">No slots for this day.</td></tr>';
+        </tr>`;
+      }).join("")
+      : '<tr><td colspan="4" style="text-align:center; color:var(--gray-400); padding:20px;">No slots for this day.</td></tr>';
   } catch (e) {
-    tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--red); padding:20px;">Failed to load.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--red); padding:20px;">Failed to load.</td></tr>';
     if (errEl) {
       errEl.textContent = e.message || "Error";
       errEl.classList.remove("hidden");
@@ -542,7 +561,8 @@ async function adminAddDoctor(e) {
         bio,
         experience_years: parseInt(exp),
         consultation_fee: parseInt(fee),
-        available_days: days
+        available_days: days,
+        hospital: document.getElementById("newDoctorHospital")?.value || ""
       })
     });
     const data = await res.json();
@@ -558,6 +578,37 @@ async function adminAddDoctor(e) {
   } finally {
     btn.innerHTML = '<i class="fa-solid fa-plus"></i> Add Doctor';
     btn.disabled  = false;
+  }
+}
+
+// ── Activity log ───────────────────────────────────────────────────────────────
+
+async function loadAdminActivity() {
+  const tbody = document.getElementById("adminActivityBody");
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--gray-400); padding:20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading…</td></tr>';
+  try {
+    const res = await fetch(`${ADMIN_API}/api/admin/activity`, {
+      headers: { Authorization: `Bearer ${getAdminToken()}` }
+    });
+    const rows = await res.json();
+    if (!res.ok) throw new Error(rows.error || "Failed to load activity.");
+    tbody.innerHTML = rows.length
+      ? rows.map(r => `
+        <tr>
+          <td style="white-space:nowrap;"><small>${escapeHtml(r.created_at || "")}</small></td>
+          <td><span class="status-pill ${r.admin_name ? "confirmed" : "pending"}">${escapeHtml(r.action || "")}</span></td>
+          <td>${
+            r.admin_name
+              ? `<strong>${escapeHtml(r.admin_name)}</strong><br/><small style="color:var(--gray-500);">${escapeHtml(r.admin_email || "")}</small>`
+              : "<em style=\"color:var(--gray-500);\">Patient / system</em>"
+          }</td>
+          <td style="max-width:460px; font-size:0.8rem; word-break:break-word;">${escapeHtml(r.detail || "")}</td>
+        </tr>
+      `).join("")
+      : '<tr><td colspan="4" style="text-align:center; color:var(--gray-400); padding:20px;">No events logged yet.</td></tr>';
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--red); padding:20px;">${escapeHtml(e.message)}</td></tr>`;
   }
 }
 

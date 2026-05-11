@@ -15,6 +15,13 @@
 const API = window.location.origin;
 const AI_API = window.location.origin;
 
+/** Consultation fees are stored as whole AED (UAE Dirhams). */
+function formatAED(amount) {
+  const n = Number(amount);
+  if (Number.isNaN(n)) return "AED —";
+  return `AED ${n.toLocaleString("en-AE")}`;
+}
+
 // ── State ──────────────────────────────────────────────────────────────────────
 let allDoctors = [];
 let allSpecialties = [];
@@ -158,7 +165,7 @@ async function handleLogin(e) {
   e.preventDefault();
   const btn   = document.getElementById("loginBtn");
   const error = document.getElementById("loginError");
-  const email = document.getElementById("loginEmail").value;
+  const email = document.getElementById("loginEmail").value.trim().toLowerCase();
   const pw    = document.getElementById("loginPassword").value;
 
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Logging in...';
@@ -190,9 +197,9 @@ async function handleRegister(e) {
   e.preventDefault();
   const btn   = document.getElementById("registerBtn");
   const error = document.getElementById("registerError");
-  const name  = document.getElementById("regName").value;
-  const email = document.getElementById("regEmail").value;
-  const phone = document.getElementById("regPhone").value;
+  const name  = document.getElementById("regName").value.trim();
+  const email = document.getElementById("regEmail").value.trim().toLowerCase();
+  const phone = document.getElementById("regPhone").value.trim();
   const pw    = document.getElementById("regPassword").value;
 
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Creating account...';
@@ -329,6 +336,7 @@ function renderDoctors(doctors, append = false) {
             <i class="fa-solid ${d.specialty_icon || "fa-stethoscope"}"></i>
             ${d.specialty_name}
           </div>
+          ${d.hospital ? `<div class="doctor-hospital"><i class="fa-solid fa-hospital"></i> ${escapeHtml(d.hospital)}</div>` : ""}
           <div class="doctor-rating">
             <i class="fa-solid fa-star"></i>
             ${d.rating.toFixed(1)} · ${d.experience_years} yrs exp
@@ -341,7 +349,7 @@ function renderDoctors(doctors, append = false) {
         <div class="doctor-meta-item"><i class="fa-solid fa-calendar-days"></i>${d.available_days || "Mon–Thu"}</div>
       </div>
       <div class="doctor-card-footer">
-        <div class="doctor-fee">$${d.consultation_fee} <span>/ visit</span></div>
+        <div class="doctor-fee">${formatAED(d.consultation_fee)} <span>/ visit</span></div>
         <button class="btn-book" onclick="event.stopPropagation(); openDoctorModal(${d.id})">Book Now</button>
       </div>
     `;
@@ -357,7 +365,8 @@ function filterDoctors() {
   let filtered = allDoctors.filter(d => {
     const matchSearch = !search ||
       d.full_name.toLowerCase().includes(search) ||
-      d.specialty_name.toLowerCase().includes(search);
+      d.specialty_name.toLowerCase().includes(search) ||
+      (d.hospital && String(d.hospital).toLowerCase().includes(search));
     const matchSpec = !specialtyId || String(d.specialty_id) === String(specialtyId);
     return matchSearch && matchSpec;
   });
@@ -380,7 +389,8 @@ function loadMoreDoctors() {
   let filtered = allDoctors.filter(d => {
     const matchSearch = !search ||
       d.full_name.toLowerCase().includes(search) ||
-      d.specialty_name.toLowerCase().includes(search);
+      d.specialty_name.toLowerCase().includes(search) ||
+      (d.hospital && String(d.hospital).toLowerCase().includes(search));
     const matchSpec = !specialtyId || String(d.specialty_id) === String(specialtyId);
     return matchSearch && matchSpec;
   });
@@ -447,7 +457,8 @@ function buildSuggestions(query) {
   allDoctors.forEach(d => {
     if (
       d.full_name.toLowerCase().includes(q) ||
-      d.specialty_name.toLowerCase().includes(q)
+      d.specialty_name.toLowerCase().includes(q) ||
+      (d.hospital && d.hospital.toLowerCase().includes(q))
     ) {
       suggestions.push({
         type: "doctor",
@@ -573,7 +584,7 @@ async function openDoctorModal(doctorId) {
     const availabilityDates = await datesRes.json();
 
     const today = isoTodayLocal();
-    const maxPick = isoPlusDaysLocal(90);
+    const maxPick = isoPlusDaysLocal(120);
     let initialDate = availabilityDates.find(d => d >= today) || today;
 
     content.innerHTML = `
@@ -584,10 +595,11 @@ async function openDoctorModal(doctorId) {
           <div class="doctor-specialty" style="display:inline-flex; margin-bottom:8px;">
             <i class="fa-solid ${doc.specialty_icon || "fa-stethoscope"}"></i> ${doc.specialty_name}
           </div>
+          ${doc.hospital ? `<div class="doctor-modal-hospital"><i class="fa-solid fa-hospital"></i> ${escapeHtml(doc.hospital)}</div>` : ""}
           <div class="doctor-modal-meta">
             <div class="doctor-modal-meta-item"><i class="fa-solid fa-star" style="color:#f59e0b;"></i> ${doc.rating.toFixed(1)} Rating</div>
             <div class="doctor-modal-meta-item"><i class="fa-solid fa-briefcase"></i> ${doc.experience_years} Years Exp.</div>
-            <div class="doctor-modal-meta-item"><i class="fa-solid fa-dollar-sign"></i> $${doc.consultation_fee} / visit</div>
+            <div class="doctor-modal-meta-item"><i class="fa-solid fa-coins"></i> ${formatAED(doc.consultation_fee)} / visit</div>
             <div class="doctor-modal-meta-item"><i class="fa-solid fa-calendar-days"></i> ${doc.available_days || "Mon–Thu"}</div>
           </div>
         </div>

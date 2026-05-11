@@ -27,6 +27,8 @@ from security import (
     sanitize_string,
     sanitize_email,
     sanitize_int,
+    sanitize_phone,
+    sanitize_person_name,
     validate_password,
     validate_iso_date,
     revoke_jti,
@@ -34,6 +36,7 @@ from security import (
 import importlib, ai_backend as _ai_mod
 importlib.reload(_ai_mod)
 from ai_backend import ai_blueprint
+from dubai_doctors_data import DUBAI_DOCTOR_ROWS
 
 # ── App Setup ──────────────────────────────────────────────────────────────────
 app = Flask(__name__, static_folder=".", static_url_path="")
@@ -49,10 +52,46 @@ DB_PATH = os.path.join(os.path.dirname(__file__), "database.db")
 # ── Database Helpers ───────────────────────────────────────────────────────────
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+    except sqlite3.Error:
+        pass
     return conn
+
+
+def log_admin_action(action: str, detail: str = "") -> None:
+    """Persist admin changes for the Activity log (best-effort)."""
+    try:
+        admin_id = int(get_jwt_identity())
+    except (TypeError, ValueError):
+        admin_id = None
+    try:
+        conn = get_db()
+        conn.execute(
+            "INSERT INTO admin_activity_log (admin_user_id, action, detail) VALUES (?,?,?)",
+            (admin_id, (action or "")[:120], (detail or "")[:4000]),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+def log_system_activity(action: str, detail: str = "") -> None:
+    """Log patient or system events (admin_user_id NULL) for the admin Activity panel."""
+    try:
+        conn = get_db()
+        conn.execute(
+            "INSERT INTO admin_activity_log (admin_user_id, action, detail) VALUES (?,?,?)",
+            (None, (action or "")[:120], (detail or "")[:4000]),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
 
 
 def migrate_schema(c):
@@ -87,6 +126,37 @@ def migrate_schema(c):
         except sqlite3.OperationalError:
             pass
 
+    try:
+        c.execute("ALTER TABLE doctors ADD COLUMN hospital TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+
+    c.execute(
+        """
+        CREATE TABLE IF NOT EXISTS admin_activity_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            admin_user_id INTEGER,
+            action TEXT NOT NULL,
+            detail TEXT,
+            created_at TEXT DEFAULT (datetime('now')),
+            FOREIGN KEY (admin_user_id) REFERENCES users(id)
+        )
+        """
+    )
+    c.execute("CREATE INDEX IF NOT EXISTS idx_admin_activity_created ON admin_activity_log(created_at)")
+
+    # Align legacy rows with login/register normalization (trim + lower).
+    try:
+        c.execute(
+            """
+            UPDATE users
+            SET email = lower(trim(email))
+            WHERE email IS NOT NULL AND trim(email) != ''
+            """
+        )
+    except sqlite3.OperationalError:
+        pass
+
 
 def _parse_available_days(s: str) -> set[int]:
     """Map 'Mon,Tue' to {0,1} where Monday=0 (matches date.weekday())."""
@@ -109,13 +179,26 @@ def _parse_available_days(s: str) -> set[int]:
     return out or {0, 1, 2, 3, 4}
 
 
-def seed_slots_for_doctor(conn, doctor_id: int, available_days: str, days_ahead: int = 56):
-    """Insert recurring time slots from today+1 for weekdays in available_days."""
+def _slot_times_for_doctor(doctor_id: int) -> list[str]:
+    """30-minute slots 08:00–17:00; slight variation by doctor id."""
+    times = []
+    for hour in range(8, 18):
+        for minute in (0, 30):
+            if hour >= 17 and minute > 0:
+                break
+            times.append(f"{hour:02d}:{minute:02d}")
+    if doctor_id % 5 == 0:
+        times = [t for t in times if t < "12:30" or t >= "14:00"]
+    elif doctor_id % 5 == 2:
+        times = [t for t in times if t >= "09:00"]
+    return times
+
+
+def seed_slots_for_doctor(conn, doctor_id: int, available_days: str, days_ahead: int = 120):
+    """Insert recurring time slots from tomorrow for allowed weekdays (default ~90 days)."""
     c = conn.cursor()
     allowed = _parse_available_days(available_days or "")
-    times_a = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30"]
-    times_b = ["13:00", "13:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"]
-    times = times_a if doctor_id % 2 == 1 else times_b
+    times = _slot_times_for_doctor(doctor_id)
     today = date.today()
     rows = []
     for offset in range(1, days_ahead + 1):
@@ -169,9 +252,10 @@ def init_db():
             bio TEXT,
             rating REAL DEFAULT 4.5,
             experience_years INTEGER DEFAULT 5,
-            consultation_fee INTEGER DEFAULT 50,
+            consultation_fee INTEGER DEFAULT 250,
             available_days TEXT DEFAULT 'Mon,Tue,Wed,Thu',
             image_url TEXT DEFAULT '',
+            hospital TEXT DEFAULT '',
             FOREIGN KEY (specialty_id) REFERENCES specialties(id)
         )
     """)
@@ -237,76 +321,22 @@ def init_db():
         )
         conn.commit()
 
-    # Seed doctors if empty
+    # Optional full reset for Dubai demo dataset (dev only — wipes bookings & slots & doctors)
+    if os.environ.get("SEHALINK_DUBAI_RESEED") == "1":
+        c.execute("DELETE FROM appointments")
+        c.execute("DELETE FROM time_slots")
+        c.execute("DELETE FROM doctors")
+        conn.commit()
+        print("[SehaLink] SEHALINK_DUBAI_RESEED=1: cleared doctors, slots, and appointments.")
+
+    # Seed Dubai / UAE doctors if table is empty (46 doctors, AED fees, hospital affiliations)
     if c.execute("SELECT COUNT(*) FROM doctors").fetchone()[0] == 0:
-        doctors = [
-            # General Practice (id=1)
-            ("Dr. Sarah Mitchell",      1, "Experienced GP with 12 years in family medicine and preventive care.",           4.8, 12, 40),
-            ("Dr. Aisha Karimi",        1, "GP with special interest in preventive medicine, nutrition, and chronic disease.", 4.7,  6, 40),
-            ("Dr. Thomas Reid",         1, "Family physician with a warm approach to all ages, from infants to seniors.",     4.6,  9, 45),
-            # Cardiology (id=2)
-            ("Dr. James Thornton",      2, "Cardiologist specializing in heart failure, arrhythmia, and echocardiography.",   4.9, 18, 120),
-            ("Dr. Ryan O'Brien",        2, "Interventional cardiologist with expertise in stent procedures and angioplasty.", 4.9, 20, 130),
-            ("Dr. Priya Nair",          2, "Cardiologist focused on women's heart health and preventive cardiology.",         4.8, 11, 115),
-            # Dermatology (id=3)
-            ("Dr. Layla Hassan",        3, "Dermatologist focused on acne, eczema, psoriasis, and cosmetic treatments.",      4.7,  8,  80),
-            ("Dr. Lina Moreau",         3, "Dermatologist specializing in skin cancer detection, moles, and biopsies.",       4.8, 12,  85),
-            ("Dr. Carlos Vega",         3, "Cosmetic dermatologist offering laser therapy, fillers, and anti-aging care.",    4.6,  7,  90),
-            # Neurology (id=4)
-            ("Dr. Omar Al-Rashid",      4, "Neurologist with expertise in migraines, epilepsy, and stroke management.",       4.8, 15, 110),
-            ("Dr. Sophie Laurent",      4, "Neurologist specializing in multiple sclerosis and neurodegenerative diseases.",  4.7, 10, 115),
-            # Pediatrics (id=5)
-            ("Dr. Emily Clarke",        5, "Pediatrician passionate about child development, vaccines, and wellness.",        4.9, 10,  60),
-            ("Dr. Amara Diallo",        5, "Pediatrician with expertise in childhood asthma, allergies, and nutrition.",      4.8,  8,  65),
-            ("Dr. Ben Hartley",         5, "Neonatologist and pediatrician specializing in newborn and infant care.",         4.7, 13,  70),
-            # Orthopedics (id=6)
-            ("Dr. Khalid Mansour",      6, "Orthopedic surgeon specializing in sports injuries, ACL repair, and fractures.",  4.7, 14, 100),
-            ("Dr. Elena Popescu",       6, "Orthopedic specialist in joint replacement, hip and knee surgery.",               4.8, 17, 110),
-            # Ophthalmology (id=7)
-            ("Dr. Nora Stevenson",      7, "Ophthalmologist offering full eye exams, cataract evaluation, and referrals.",    4.6,  9,  70),
-            ("Dr. Tariq Al-Farsi",      7, "Ophthalmologist specializing in glaucoma, retinal disorders, and LASIK.",         4.8, 14,  80),
-            # Gynecology (id=8)
-            ("Dr. Fatima Al-Zahra",     8, "Gynecologist with a focus on prenatal care, fertility, and reproductive health.",  4.9, 11,  90),
-            ("Dr. Claire Dubois",       8, "Gynecologist specializing in menopause, PCOS, and minimally invasive surgery.",   4.7,  9,  85),
-            # Psychiatry (id=9)
-            ("Dr. Daniel Brooks",       9, "Psychiatrist specializing in anxiety, depression, PTSD, and trauma therapy.",     4.8, 13,  95),
-            ("Dr. Mia Johansson",       9, "Psychiatrist focused on cognitive behavioral therapy and mood disorders.",         4.7,  8,  90),
-            # Dentistry (id=10)
-            ("Dr. Yusuf Al-Amin",      10, "Dentist offering general, cosmetic, pediatric dentistry, and implants.",          4.7,  7,  55),
-            ("Dr. Rachel Kim",         10, "Orthodontist specializing in braces, Invisalign, and bite correction.",            4.8, 10,  75),
-            # ENT (id=11)
-            ("Dr. Hana Petrov",        11, "ENT specialist treating chronic sinusitis, tonsillitis, and hearing loss.",       4.6, 10,  75),
-            ("Dr. Samuel Osei",        11, "ENT surgeon with expertise in sleep apnea, snoring, and nasal surgery.",          4.7, 12,  80),
-            # Endocrinology (id=12)
-            ("Dr. Marcus Webb",        12, "Endocrinologist managing diabetes, thyroid disorders, and hormonal imbalances.",   4.8, 16, 105),
-            ("Dr. Leila Ahmadi",       12, "Endocrinologist specializing in adrenal disorders, obesity, and metabolism.",     4.7, 11, 100),
-            # Urology (id=13)
-            ("Dr. Hassan Al-Turki",    13, "Urologist specializing in kidney stones, prostate health, and bladder disorders.", 4.7, 14,  95),
-            ("Dr. Ivan Petrov",        13, "Urologist with expertise in male infertility and minimally invasive surgery.",    4.6, 10,  90),
-            # Gastroenterology (id=14)
-            ("Dr. Mei Lin",            14, "Gastroenterologist specializing in IBS, Crohn's disease, and colonoscopy.",       4.8, 12, 110),
-            ("Dr. Andre Martin",       14, "Gastroenterologist focused on liver disease, hepatitis, and endoscopy.",          4.7,  9, 105),
-            # Pulmonology (id=15)
-            ("Dr. Fatou Diop",         15, "Pulmonologist treating asthma, COPD, and chronic respiratory conditions.",        4.7, 11,  95),
-            ("Dr. George Papadakis",   15, "Pulmonologist specializing in sleep disorders, lung cancer, and bronchoscopy.",   4.8, 15, 100),
-            # Rheumatology (id=16)
-            ("Dr. Ingrid Holm",        16, "Rheumatologist treating rheumatoid arthritis, lupus, and autoimmune disorders.",  4.8, 13, 100),
-            # Oncology (id=17)
-            ("Dr. Victor Okafor",      17, "Oncologist specializing in breast, lung, and colorectal cancer treatment.",       4.9, 20, 150),
-            ("Dr. Nina Schulz",        17, "Oncologist focused on hematologic malignancies and targeted therapy.",            4.8, 16, 145),
-            # Nephrology (id=18)
-            ("Dr. Rania Khalil",       18, "Nephrologist managing chronic kidney disease, dialysis, and hypertension.",       4.7, 12, 105),
-            # Hematology (id=19)
-            ("Dr. Kofi Mensah",        19, "Hematologist specializing in anemia, clotting disorders, and blood cancers.",     4.8, 14, 110),
-            # Radiology (id=20)
-            ("Dr. Yuki Tanaka",        20, "Radiologist specializing in MRI, CT scans, and interventional radiology.",        4.7, 11,  80),
-        ]
-        for d in doctors:
+        for row in DUBAI_DOCTOR_ROWS:
             c.execute(
                 """INSERT INTO doctors
-                   (full_name, specialty_id, bio, rating, experience_years, consultation_fee)
-                   VALUES (?,?,?,?,?,?)""",
-                d
+                   (full_name, specialty_id, bio, rating, experience_years, consultation_fee, available_days, hospital)
+                   VALUES (?,?,?,?,?,?,?,?)""",
+                row,
             )
         conn.commit()
 
@@ -346,10 +376,10 @@ def serve_static(filename):
 @limiter.limit("10 per hour")
 def register():
     data = request.get_json(silent=True) or {}
-    full_name = sanitize_string(data.get("full_name", ""), 100)
+    full_name = sanitize_person_name(data.get("full_name", ""), 100)
     email     = sanitize_email(data.get("email", ""))
-    password  = data.get("password", "")
-    phone     = sanitize_string(data.get("phone", ""), 20)
+    password  = data.get("password", "") or ""
+    phone     = sanitize_phone(data.get("phone", ""), 24)
 
     if not full_name or not email or not password:
         return jsonify({"error": "Full name, email, and password are required."}), 400
@@ -386,7 +416,7 @@ def register():
 def login():
     data     = request.get_json(silent=True) or {}
     email    = sanitize_email(data.get("email", ""))
-    password = data.get("password", "")
+    password = data.get("password", "") or ""
 
     if not email or not password:
         return jsonify({"error": "Email and password are required."}), 400
@@ -395,8 +425,19 @@ def login():
     user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
     conn.close()
 
-    if not user or not bcrypt.checkpw(password.encode(), user["password_hash"].encode()):
-        return jsonify({"error": "Invalid email or password."}), 401
+    if not user:
+        return jsonify({"error": "No account found for that email. Check spelling or sign up first."}), 401
+
+    try:
+        pw_ok = bcrypt.checkpw(
+            password.encode("utf-8"),
+            user["password_hash"].encode("utf-8"),
+        )
+    except (ValueError, TypeError):
+        pw_ok = False
+
+    if not pw_ok:
+        return jsonify({"error": "Incorrect password for this account."}), 401
 
     token = create_access_token(
         identity=str(user["id"]),
@@ -446,8 +487,9 @@ def get_doctors():
         query += " AND d.specialty_id = ?"
         params.append(sanitize_int(specialty_id, 1))
     if search:
-        query += " AND (d.full_name LIKE ? OR s.name LIKE ?)"
-        params += [f"%{search}%", f"%{search}%"]
+        query += " AND (d.full_name LIKE ? OR s.name LIKE ? OR IFNULL(d.hospital,'') LIKE ?)"
+        like = f"%{search}%"
+        params += [like, like, like]
 
     query += " ORDER BY d.rating DESC"
     rows = conn.execute(query, params).fetchall()
@@ -480,7 +522,7 @@ def doctor_availability_dates(doctor_id):
         conn.close()
         return jsonify({"error": "Doctor not found."}), 404
     start = date.today().isoformat()
-    end = (date.today() + timedelta(days=90)).isoformat()
+    end = (date.today() + timedelta(days=120)).isoformat()
     rows = conn.execute(
         """
         SELECT DISTINCT slot_date FROM time_slots
@@ -605,7 +647,26 @@ def book_appointment():
     ).fetchone()
     conn.close()
 
-    return jsonify({"message": "Appointment booked successfully!", "appointment": dict(appt)}), 201
+    appt_dict = dict(appt) if appt else {}
+    try:
+        conn_u = get_db()
+        prow = conn_u.execute(
+            "SELECT full_name, email, phone FROM users WHERE id=?",
+            (user_id,),
+        ).fetchone()
+        conn_u.close()
+        if prow:
+            log_system_activity(
+                "patient_booking",
+                f"patient_id={user_id} email={prow['email'] or ''} phone={prow['phone'] or ''} "
+                f"name={prow['full_name'] or ''} | appt_id={appt_dict.get('id')} "
+                f"doctor={appt_dict.get('doctor_name')} {appt_dict.get('slot_date')} {appt_dict.get('slot_time')} "
+                f"notes={(appt_dict.get('notes') or '')[:200]}",
+            )
+    except Exception:
+        pass
+
+    return jsonify({"message": "Appointment booked successfully!", "appointment": appt_dict}), 201
 
 
 @app.route("/api/appointments", methods=["GET"])
@@ -648,14 +709,19 @@ def cancel_appointment(appt_id):
     conn.execute("UPDATE time_slots SET is_booked=0 WHERE id=?", (appt["slot_id"],))
     conn.commit()
     conn.close()
+    log_system_activity(
+        "patient_cancel",
+        f"user_id={user_id} appt_id={appt_id} slot_id={appt['slot_id']}",
+    )
     return jsonify({"message": "Appointment cancelled successfully."})
 
 
 # ── Admin Endpoints ────────────────────────────────────────────────────────────
 
 def require_admin():
-    claims = get_jwt()
-    if claims.get("role") != "admin":
+    claims = get_jwt() or {}
+    role = claims.get("role") or (claims.get("user_claims") or {}).get("role")
+    if role != "admin":
         return jsonify({"error": "Admin access required."}), 403
     return None
 
@@ -680,17 +746,39 @@ def admin_get_appointments():
     if err: return err
     conn = get_db()
     rows = conn.execute("""
-        SELECT a.id, a.status, a.created_at, a.notes,
-               u.full_name AS patient_name, u.email AS patient_email,
-               d.full_name AS doctor_name, s.name AS specialty,
+        SELECT a.id, a.user_id AS patient_id, a.status, a.created_at, a.notes AS booking_notes,
+               u.full_name AS patient_name, u.email AS patient_email, u.phone AS patient_phone,
+               d.full_name AS doctor_name, d.hospital AS doctor_hospital,
+               s.name AS specialty,
                t.slot_date, t.slot_time
         FROM appointments a
         JOIN users u ON a.user_id = u.id
         JOIN doctors d ON a.doctor_id = d.id
         JOIN specialties s ON d.specialty_id = s.id
         JOIN time_slots t ON a.slot_id = t.id
-        ORDER BY t.slot_date DESC
+        ORDER BY t.slot_date DESC, t.slot_time DESC
     """).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+
+@app.route("/api/admin/activity", methods=["GET"])
+@jwt_required()
+def admin_get_activity():
+    err = require_admin()
+    if err:
+        return err
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT l.id, l.action, l.detail, l.created_at,
+               u.full_name AS admin_name, u.email AS admin_email
+        FROM admin_activity_log l
+        LEFT JOIN users u ON u.id = l.admin_user_id
+        ORDER BY l.id DESC
+        LIMIT 300
+        """
+    ).fetchall()
     conn.close()
     return jsonify([dict(r) for r in rows])
 
@@ -701,12 +789,13 @@ def admin_add_doctor():
     err = require_admin()
     if err: return err
     data = request.get_json(silent=True) or {}
-    full_name        = sanitize_string(data.get("full_name", ""), 100)
+    full_name        = sanitize_person_name(data.get("full_name", ""), 100)
     specialty_id     = sanitize_int(data.get("specialty_id", 0), 1)
     bio              = sanitize_string(data.get("bio", ""), 500)
     experience_years = sanitize_int(data.get("experience_years", 5), 0, 60)
-    consultation_fee = sanitize_int(data.get("consultation_fee", 50), 0, 9999)
+    consultation_fee = sanitize_int(data.get("consultation_fee", 250), 0, 99999)
     available_days   = sanitize_string(data.get("available_days", "Mon,Tue,Wed,Thu"), 50)
+    hospital         = sanitize_string(data.get("hospital", ""), 120)
 
     if not full_name or not specialty_id:
         return jsonify({"error": "Doctor name and specialty are required."}), 400
@@ -714,14 +803,15 @@ def admin_add_doctor():
     conn = get_db()
     cur = conn.execute(
         """INSERT INTO doctors
-           (full_name, specialty_id, bio, experience_years, consultation_fee, available_days)
-           VALUES (?,?,?,?,?,?)""",
-        (full_name, specialty_id, bio, experience_years, consultation_fee, available_days),
+           (full_name, specialty_id, bio, experience_years, consultation_fee, available_days, hospital)
+           VALUES (?,?,?,?,?,?,?)""",
+        (full_name, specialty_id, bio, experience_years, consultation_fee, available_days, hospital),
     )
     new_id = cur.lastrowid
     seed_slots_for_doctor(conn, new_id, available_days)
     conn.commit()
     conn.close()
+    log_admin_action("doctor_add", f"id={new_id} name={full_name}")
     return jsonify({"message": f"Doctor {full_name} added successfully.", "doctor_id": new_id}), 201
 
 
@@ -732,12 +822,13 @@ def admin_update_doctor(doctor_id):
     if err:
         return err
     data = request.get_json(silent=True) or {}
-    full_name = sanitize_string(data.get("full_name", ""), 100)
+    full_name = sanitize_person_name(data.get("full_name", ""), 100)
     specialty_id = sanitize_int(data.get("specialty_id", 0), 1)
     bio = sanitize_string(data.get("bio", ""), 500)
     experience_years = sanitize_int(data.get("experience_years", 5), 0, 60)
-    consultation_fee = sanitize_int(data.get("consultation_fee", 50), 0, 9999)
+    consultation_fee = sanitize_int(data.get("consultation_fee", 250), 0, 99999)
     available_days = sanitize_string(data.get("available_days", "Mon,Tue,Wed,Thu"), 50)
+    hospital = sanitize_string(data.get("hospital", ""), 120)
     rating = data.get("rating")
     try:
         rating_val = float(rating) if rating is not None else None
@@ -757,7 +848,7 @@ def admin_update_doctor(doctor_id):
         rating_val = max(0.0, min(5.0, rating_val))
         conn.execute(
             """UPDATE doctors SET full_name=?, specialty_id=?, bio=?, experience_years=?,
-               consultation_fee=?, available_days=?, rating=? WHERE id=?""",
+               consultation_fee=?, available_days=?, hospital=?, rating=? WHERE id=?""",
             (
                 full_name,
                 specialty_id,
@@ -765,6 +856,7 @@ def admin_update_doctor(doctor_id):
                 experience_years,
                 consultation_fee,
                 available_days,
+                hospital,
                 rating_val,
                 doctor_id,
             ),
@@ -772,7 +864,7 @@ def admin_update_doctor(doctor_id):
     else:
         conn.execute(
             """UPDATE doctors SET full_name=?, specialty_id=?, bio=?, experience_years=?,
-               consultation_fee=?, available_days=? WHERE id=?""",
+               consultation_fee=?, available_days=?, hospital=? WHERE id=?""",
             (
                 full_name,
                 specialty_id,
@@ -780,11 +872,13 @@ def admin_update_doctor(doctor_id):
                 experience_years,
                 consultation_fee,
                 available_days,
+                hospital,
                 doctor_id,
             ),
         )
     conn.commit()
     conn.close()
+    log_admin_action("doctor_update", f"id={doctor_id} name={full_name}")
     return jsonify({"message": "Doctor updated successfully."})
 
 
@@ -800,6 +894,7 @@ def admin_delete_doctor(doctor_id):
     conn.execute("DELETE FROM doctors WHERE id=?", (doctor_id,))
     conn.commit()
     conn.close()
+    log_admin_action("doctor_delete", f"id={doctor_id}")
     return jsonify({"message": "Doctor removed successfully."})
 
 
@@ -818,9 +913,13 @@ def admin_list_doctor_slots(doctor_id):
         rows = conn.execute(
             """
             SELECT t.id, t.slot_date, t.slot_time, t.is_booked,
-                   a.id AS appointment_id, a.status AS appointment_status
+                   a.id AS appointment_id, a.status AS appointment_status,
+                   a.user_id AS patient_id,
+                   u.full_name AS patient_name, u.email AS patient_email, u.phone AS patient_phone,
+                   a.notes AS booking_notes
             FROM time_slots t
             LEFT JOIN appointments a ON a.slot_id = t.id AND a.status = 'confirmed'
+            LEFT JOIN users u ON u.id = a.user_id
             WHERE t.doctor_id = ? AND t.slot_date = ?
             ORDER BY t.slot_time
             """,
@@ -830,9 +929,13 @@ def admin_list_doctor_slots(doctor_id):
         rows = conn.execute(
             """
             SELECT t.id, t.slot_date, t.slot_time, t.is_booked,
-                   a.id AS appointment_id, a.status AS appointment_status
+                   a.id AS appointment_id, a.status AS appointment_status,
+                   a.user_id AS patient_id,
+                   u.full_name AS patient_name, u.email AS patient_email, u.phone AS patient_phone,
+                   a.notes AS booking_notes
             FROM time_slots t
             LEFT JOIN appointments a ON a.slot_id = t.id AND a.status = 'confirmed'
+            LEFT JOIN users u ON u.id = a.user_id
             WHERE t.doctor_id = ? AND t.slot_date >= date('now')
             ORDER BY t.slot_date, t.slot_time
             LIMIT 500
@@ -873,6 +976,7 @@ def admin_add_slot(doctor_id):
         conn.close()
         return jsonify({"error": "That slot already exists for this doctor."}), 409
     conn.close()
+    log_admin_action("slot_add", f"doctor_id={doctor_id} {slot_date} {slot_time}")
     return jsonify({"message": "Slot added.", "slot_id": sid}), 201
 
 
@@ -901,6 +1005,7 @@ def admin_delete_slot(slot_id):
     conn.execute("DELETE FROM time_slots WHERE id=?", (slot_id,))
     conn.commit()
     conn.close()
+    log_admin_action("slot_delete", f"slot_id={slot_id}")
     return jsonify({"message": "Slot removed."})
 
 
@@ -925,6 +1030,7 @@ def admin_update_appointment_status(appt_id):
         conn.execute("UPDATE time_slots SET is_booked=0 WHERE id=?", (appt["slot_id"],))
     conn.commit()
     conn.close()
+    log_admin_action("appointment_status", f"appt_id={appt_id} -> {status}")
     return jsonify({"message": f"Appointment status updated to {status}."})
 
 

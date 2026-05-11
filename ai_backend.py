@@ -176,8 +176,8 @@ WEBSITE_HELP = [
      "Browse **Find the Right Specialist** — each card filters the doctor list."),
     (["time slot", "available times", "when is available", "pick a time", "choose time"],
      "After choosing a doctor, select a **date**; only **free** (non-grey) times can be booked."),
-    (["how much", "fee", "price", "cost", "consultation fee", "how expensive"],
-     "Fees are shown on each doctor card; you can sort by lowest/highest fee."),
+    (["how much", "fee", "price", "cost", "consultation fee", "how expensive", "aed", "dirham"],
+     "Consultation fees are shown in **UAE Dirhams (AED)** on each doctor card; use the sort menu for lowest or highest fee."),
     (["cancel appointment", "cancel booking", "reschedule"],
      "**My Appointments** lets you cancel confirmed visits; pick a new slot to reschedule."),
     (["contact", "support", "help", "reach you", "get in touch"],
@@ -185,14 +185,27 @@ WEBSITE_HELP = [
     (["admin", "admin panel", "manage doctors", "admin access"],
      "Staff can use **admin.html** with an admin account."),
     (["what is sehalink", "about sehalink", "what does sehalink do", "tell me about"],
-     "SehaLink helps you find specialists and book verified time slots online."),
+     "SehaLink is a UAE-focused healthcare booking demo: **Dubai hospital-affiliated doctors**, **AED** fees on cards, calendar booking, and **My Appointments** after login."),
 ]
 
 FOLLOWUP_QUESTIONS = [
     ("duration", "Roughly when did this start (today, this week, or longer)?"),
-    ("severity", "How intense is it right now — mild, moderate, or severe?"),
+    ("severity", "How intense is it right now — mild, moderate, or severe? (You can also use 1–10 if that helps.)"),
     ("other", "Any other symptoms (fever, dizziness, nausea, etc.), or say **none**."),
 ]
+
+# Short, non-diagnostic visit-prep hints shown in the final summary (UAE-oriented demo).
+SPECIALTY_VISIT_PREP = {
+    "Cardiology": "For the visit, note any chest tightness with exertion, palpitations, or ankle swelling.",
+    "Neurology": "Note whether symptoms are constant or come-and-go, and any vision or speech changes.",
+    "Endocrinology": "If relevant, bring recent glucose readings or lab results and a medication list.",
+    "Pulmonology": "Mention triggers (exercise, dust, lying flat) and any wheeze or night-time cough.",
+    "Gastroenterology": "Note foods that worsen symptoms and any recent travel or new medications.",
+    "Orthopedics": "Mention how the injury happened and whether weight-bearing is painful.",
+    "Psychiatry": "You can write down sleep, appetite, and mood patterns for the last 1–2 weeks.",
+    "Pediatrics": "Bring growth records or vaccination card if you have them.",
+    "Dermatology": "Photos of a changing rash (dated) can help the clinician review progression.",
+}
 
 
 def _optional_user_id():
@@ -225,25 +238,50 @@ def _doctors_for_specialty(specialty_name: str) -> list[str]:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             """
-            SELECT d.full_name FROM doctors d
+            SELECT d.full_name, IFNULL(d.hospital, '') AS hospital FROM doctors d
             JOIN specialties s ON s.id = d.specialty_id
             WHERE s.name = ?
             ORDER BY d.rating DESC
-            LIMIT 3
+            LIMIT 4
             """,
             (specialty_name,),
         ).fetchall()
         conn.close()
-        return [r["full_name"] for r in rows]
+        out = []
+        for r in rows:
+            h = (r["hospital"] or "").strip()
+            out.append(f"{r['full_name']} ({h})" if h else r["full_name"])
+        return out
     except Exception:
         return []
+
+
+def _recent_user_blob(session_id: str, limit: int = 8) -> str:
+    """Recent user lines from DB for this thread (same session_id)."""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        rows = conn.execute(
+            """
+            SELECT content FROM ai_chat_messages
+            WHERE session_id=? AND role='user'
+            ORDER BY id DESC LIMIT ?
+            """,
+            (session_id, limit),
+        ).fetchall()
+        conn.close()
+        return " ".join(r[0] for r in reversed(rows) if r[0])
+    except Exception:
+        return ""
 
 
 def detect_specialist(text: str):
     text_lower = text.lower()
     scores = {}
     for specialty, keywords in SYMPTOM_MAP.items():
-        score = sum(1 for kw in keywords if kw in text_lower)
+        score = 0
+        for kw in keywords:
+            if kw in text_lower:
+                score += 2 if len(kw) >= 8 else 1
         if score > 0:
             scores[specialty] = score
     if not scores:
@@ -322,12 +360,16 @@ def build_final_recommendation(session: dict) -> dict:
     if doctors:
         doc_line = f" Examples on SehaLink: **{', '.join(doctors)}** — browse the **{specialist}** filter to compare profiles."
 
+    prep = SPECIALTY_VISIT_PREP.get(specialist)
+    prep_line = f"\n\n**Before your visit:** {prep}" if prep else ""
+
     disclaimer = (
-        "\n\n**Important:** I am **not** a doctor and this is **not** a diagnosis or medical advice — only orientation to help you choose a clinic specialty."
+        "\n\n**Important:** I am **not** a doctor and this is **not** a diagnosis or medical advice — only orientation to help you choose a clinic specialty. "
+        "In the UAE, **999** is the police/ambulance emergency number for life-threatening situations."
     )
 
     reply = (
-        f"Based on what you shared, a reasonable next step is to book with a **{specialist}** specialist for an evaluation.{doc_line}\n\n"
+        f"Based on what you shared, a reasonable next step is to book with a **{specialist}** specialist for an evaluation.{doc_line}{prep_line}\n\n"
         + " ".join(parts)
         + disclaimer
     ).strip()
@@ -373,7 +415,9 @@ def ai_chat():
         _save_chat_row(user_id, session_id, "assistant", reply)
         return jsonify({"reply": reply, "specialist": None, "session_id": session_id}), 200
 
-    red = detect_red_flags(message)
+    history_blob = _recent_user_blob(session_id, 10)
+    triage_text = (history_blob + " " + message).strip()[-4000:]
+    red = detect_red_flags(triage_text)
 
     if session["stage"] == "initial":
         website_help = detect_website_help(message)
@@ -381,11 +425,12 @@ def ai_chat():
             _save_chat_row(user_id, session_id, "assistant", website_help)
             return jsonify({"reply": website_help, "specialist": None, "session_id": session_id}), 200
 
-        specialist = detect_specialist(message)
+        specialist = detect_specialist(triage_text)
         if not specialist:
             reply = (
                 "I could not map that to a specialty yet. Where is the problem (chest, head, skin, stomach, etc.), "
-                "and is it **sudden** or ongoing? I only suggest specialties — not diagnoses."
+                "and is it **sudden** or ongoing? If you already mentioned symptoms earlier in this chat, I've re-read them — "
+                "try adding **one main symptom word** (for example *rash*, *cough*, *fever*). I only suggest specialties — not diagnoses."
             )
             if red:
                 reply = red + "\n\n" + reply
@@ -400,7 +445,7 @@ def ai_chat():
         session["red_flag_note"] = red
 
         intro = (
-            f"Many issues like yours are often discussed first with a **{specialist}** clinician — "
+            f"From your description, many similar concerns are often discussed first with a **{specialist}** clinician — "
             f"but **only an in-person visit** can evaluate you properly."
         )
         if red:
